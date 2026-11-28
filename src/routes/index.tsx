@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Send, Volume2, VolumeX } from "lucide-react";
+import { Mic, MicOff, Send } from "lucide-react";
 import { QuiterioAvatar, type QuiterioState } from "@/components/quiterio/QuiterioAvatar";
 import { buildSpeechTrack, type SpeechTrack } from "@/components/quiterio/avatar-media";
 import { Waveform } from "@/components/quiterio/Waveform";
@@ -345,18 +345,6 @@ function Index() {
                 <span className={`h-2.5 w-2.5 rounded-full ${state === "standby" ? "bg-muted-foreground" : "animate-pulse bg-accent"}`} />
                 <span className="font-semibold">{STATUS[state]}</span>
               </div>
-              <button
-                onClick={() => {
-                  mutedRef.current = !muted;
-                  setMuted((m) => !m);
-                  if (!muted) pararFala();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm hover:bg-secondary"
-                aria-label={muted ? "Desmutar voz" : "Mutar voz"}
-              >
-                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                {muted ? "Mudo" : "Som ligado"}
-              </button>
             </div>
             <div className="mt-2 flex items-center justify-center rounded-xl sm:mt-3 bg-secondary py-2">
               <Waveform active={state === "speaking"} analyser={voiceSource === "fish" ? analyser : null} />
