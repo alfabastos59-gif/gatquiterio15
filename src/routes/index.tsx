@@ -329,14 +329,14 @@ function Index() {
 
         </section>
 
-        <section className="flex min-w-0 min-h-[28rem] flex-col rounded-3xl sm:min-h-[32rem] border bg-card shadow-sm">
+        <section className="flex min-w-0 flex-col self-start rounded-3xl border bg-card shadow-sm">
           {(!srSupported || micError) && (
             <p role="status" className="border-b p-3 text-xs text-destructive sm:p-4">
               {!srSupported ? "Seu navegador não reconhece voz. Use o Chrome ou Edge, ou escreva abaixo." : micError}
             </p>
           )}
 
-          <div className="flex-1 space-y-3 overflow-hidden p-3 sm:p-4">
+          <div className="space-y-3 overflow-hidden p-3 sm:p-4">
             {(() => {
               const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
               return lastUser < 0 ? msgs.slice(-1) : msgs.slice(lastUser);
@@ -356,18 +356,6 @@ function Index() {
             {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
           </div>
 
-          <div className="flex gap-2 overflow-x-auto px-3 pb-2 sm:flex-wrap sm:overflow-visible sm:px-4">
-            {[
-              "Me indica um livro de aventura",
-              "Tem ficção disponível?",
-              "Quero um clássico brasileiro",
-              "Como funciona o empréstimo?",
-            ].map((s) => (
-              <button key={s} onClick={() => enviar(s, "suggestion")} className="shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs hover:bg-secondary">
-                {s}
-              </button>
-            ))}
-          </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
