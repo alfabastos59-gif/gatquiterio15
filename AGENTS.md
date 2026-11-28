@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Avatar media
+- Keep voice recognition started from a user tap on the mic button, wake-word gated once active, aborted during each response, and restarting only after the echo cooldown; this satisfies browser mic permission policies while preventing speaker feedback loops.
+- Render the avatar from an RGB/alpha-packed video through a browser canvas, with a transparent poster fallback; this preserves transparency across mobile browsers without relying on alpha-video codec support.
+- Drive Fish Audio lip sync from the decoded audio clip's normalized speech envelope synced to `audio.currentTime` (with lookahead and live `AnalyserNode` band fallback), not network-request timing; browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
+
+## Assistant knowledge
+- Keep Mission rules in a browser-safe structured knowledge module and include its generated context in every assistant request, so numeric rules are testable and follow-up questions retain the same source of truth.
+- Fall back to a deterministic local responder backed by the library catalog and Mission rules when the AI gateway fails, so visitors still get accurate book, loan, and Mission answers instead of generic error messages.
