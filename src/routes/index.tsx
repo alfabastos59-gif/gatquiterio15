@@ -121,31 +121,13 @@ function Index() {
     setAnalyser(null);
     setSpeechTrack(null);
     try {
-      const r = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: t }),
-        signal: controller.signal,
-      });
-      if (!r.ok || r.status === 204) throw new Error(String(r.status));
-      const rawAudio = await r.arrayBuffer();
-      url = URL.createObjectURL(new Blob([rawAudio], { type: r.headers.get("content-type") || "audio/mpeg" }));
-      if (controller.signal.aborted || mutedRef.current) return;
+      // Stream: the audio element starts playing as soon as the first bytes arrive.
       await prepararAudio();
       const audio = audioRef.current;
       if (!audio || controller.signal.aborted || mutedRef.current) return;
-      const audioCtx = ctxRef.current;
-      if (audioCtx) {
-        void audioCtx
-          .decodeAudioData(rawAudio.slice(0))
-          .then((decoded) => {
-            if (!controller.signal.aborted && !mutedRef.current) {
-              setSpeechTrack(buildSpeechTrack(decoded.getChannelData(0), decoded.sampleRate));
-            }
-          })
-          .catch(() => {});
-      }
-      audio.src = url;
+      url = null;
+      controller.signal.addEventListener("abort", () => audio.pause());
+      audio.src = `/api/tts?text=${encodeURIComponent(t)}`;
       await new Promise<void>((resolve, reject) => {
         let tracked = false;
         finishSpeechRef.current = resolve;

@@ -32,7 +32,7 @@ use the editor.
 ## Avatar media
 - Keep voice recognition started from a user tap on the mic button, wake-word gated once active, aborted during each response, and restarting only after the echo cooldown; this satisfies browser mic permission policies while preventing speaker feedback loops.
 - Render the avatar from an RGB/alpha-packed video through a browser canvas, with a transparent poster fallback; this preserves transparency across mobile browsers without relying on alpha-video codec support.
-- Drive Fish Audio lip sync from the decoded audio clip's normalized speech envelope synced to `audio.currentTime` (with lookahead and live `AnalyserNode` band fallback), not network-request timing; browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
+- Stream Fish Audio by pointing the `<audio>` element at `GET /api/tts?text=` (latency "low", 64 kbps) and drive lip sync from the live `AnalyserNode` bands, not a pre-decoded clip; waiting for the whole clip added seconds before the cat spoke. Browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
 
 ## Assistant knowledge
 - Keep Mission rules in a browser-safe structured knowledge module and include its generated context in every assistant request, so numeric rules are testable and follow-up questions retain the same source of truth.
