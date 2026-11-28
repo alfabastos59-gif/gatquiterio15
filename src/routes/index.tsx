@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send } from "lucide-react";
 import { QuiterioAvatar, type QuiterioState } from "@/components/quiterio/QuiterioAvatar";
 import { buildSpeechTrack, type SpeechTrack } from "@/components/quiterio/avatar-media";
-import { Waveform } from "@/components/quiterio/Waveform";
 import { ECHO_COOLDOWN_MS, voiceQuestion } from "@/lib/voice-wake";
 import { conversarComQuiterio } from "@/lib/quiterio.functions";
 
@@ -27,12 +26,6 @@ export const Route = createFileRoute("/")({
 
 type Msg = { role: "user" | "assistant"; content: string };
 const SAUDACAO = "Oi! Eu sou o Quitério, o gatinho da biblioteca. Quer uma dica de livro de aventura, ficção ou um clássico?";
-const STATUS: Record<QuiterioState, string> = {
-  standby: "Descansando",
-  listening: "Ouvindo",
-  processing: "Pensando",
-  speaking: "Falando",
-};
 
 
 function Index() {
@@ -65,11 +58,6 @@ function Index() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const speechRequestRef = useRef<AbortController | null>(null);
   const finishSpeechRef = useRef<(() => void) | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs]);
   useEffect(() => {
     const w = window as any;
     setSrSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
@@ -339,17 +327,6 @@ function Index() {
             />
           </div>
 
-          <div className="w-full max-w-sm rounded-2xl border bg-card p-3 sm:p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${state === "standby" ? "bg-muted-foreground" : "animate-pulse bg-accent"}`} />
-                <span className="font-semibold">{STATUS[state]}</span>
-              </div>
-            </div>
-            <div className="mt-2 flex items-center justify-center rounded-xl sm:mt-3 bg-secondary py-2">
-              <Waveform active={state === "speaking"} analyser={voiceSource === "fish" ? analyser : null} />
-            </div>
-          </div>
         </section>
 
         <section className="flex min-w-0 min-h-[28rem] flex-col rounded-3xl sm:min-h-[32rem] border bg-card shadow-sm">
@@ -359,8 +336,11 @@ function Index() {
             </p>
           )}
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4" style={{ maxHeight: "min(28rem, 60vh)" }}>
-            {msgs.map((m, i) => (
+          <div className="flex-1 space-y-3 overflow-hidden p-3 sm:p-4">
+            {(() => {
+              const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
+              return lastUser < 0 ? msgs.slice(-1) : msgs.slice(lastUser);
+            })().map((m, i) => (
               <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 <p
                   className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed sm:max-w-[85%] sm:text-base ${
@@ -374,7 +354,6 @@ function Index() {
               </div>
             ))}
             {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
-            <div ref={endRef} />
           </div>
 
           <div className="flex gap-2 overflow-x-auto px-3 pb-2 sm:flex-wrap sm:overflow-visible sm:px-4">
