@@ -37,3 +37,6 @@ use the editor.
 ## Assistant knowledge
 - Keep Mission rules in a browser-safe structured knowledge module and include its generated context in every assistant request, so numeric rules are testable and follow-up questions retain the same source of truth.
 - Fall back to a deterministic local responder backed by the library catalog and Mission rules when the AI gateway fails, so visitors still get accurate book, loan, and Mission answers instead of generic error messages.
+
+## Conversation reliability
+- Use browser-safe voice guards for cooldown, recent speech and duplicate recognition, and structured assistant results for recovery; this prevents feedback loops and preserves a failed question without replaying speech.

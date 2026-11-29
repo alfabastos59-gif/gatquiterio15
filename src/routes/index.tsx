@@ -1,21 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Send } from "lucide-react";
+import { Send, Mic, MicOff, RotateCcw } from "lucide-react";
 import { QuiterioAvatar, type QuiterioState } from "@/components/quiterio/QuiterioAvatar";
-import { buildSpeechTrack, type SpeechTrack } from "@/components/quiterio/avatar-media";
+import { type SpeechTrack } from "@/components/quiterio/avatar-media";
 import { ECHO_COOLDOWN_MS, voiceQuestion } from "@/lib/voice-wake";
 import { conversarComQuiterio } from "@/lib/quiterio.functions";
+import { Button } from "@/components/ui/button";
+import { VoiceInputGuard, canUseBrowserFallback } from "@/lib/voice-guard";
+import { failedResponse } from "@/lib/assistant-response";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Quitério — o gatinho da biblioteca" },
+      { title: "Agente Quitério — Biblioteca CECMQ" },
       {
         name: "description",
         content: "Converse por voz ou texto com o Quitério, o gatinho que recomenda livros da Biblioteca do Colégio Maria Quitéria.",
       },
-      { property: "og:title", content: "Quitério — o gatinho da biblioteca" },
+      { property: "og:title", content: "Agente Quitério — Biblioteca CECMQ" },
       { property: "og:description", content: "Recomendações de livros, autores e dicas da biblioteca, com voz." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -24,8 +27,14 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = { role: "user" | "assistant"; content: string; failedQuestion?: string };
 const SAUDACAO = "Oi! Eu sou o Quitério, o gatinho da biblioteca. Quer uma dica de livro de aventura, ficção ou um clássico?";
+const STATUS: Record<QuiterioState, string> = {
+  standby: "Descansando",
+  listening: "Ouvindo",
+  processing: "Pensando",
+  speaking: "Falando",
+};
 
 
 function Index() {
@@ -33,22 +42,23 @@ function Index() {
   const [msgs, setMsgs] = useState<Msg[]>([{ role: "assistant", content: SAUDACAO }]);
   const [state, setState] = useState<QuiterioState>("standby");
   const [texto, setTexto] = useState("");
-  const [muted, setMuted] = useState(false);
+  const [muted] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const micEnabledRef = useRef(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [voiceSource, setVoiceSource] = useState<"fish" | "navegador" | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [speechTrack, setSpeechTrack] = useState<SpeechTrack | null>(null);
   const [srSupported, setSrSupported] = useState(true);
-  const [micEnabled, setMicEnabled] = useState(false);
   const [parcial, setParcial] = useState("");
 
   const msgsRef = useRef(msgs);
   msgsRef.current = msgs;
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
-  const micEnabledRef = useRef(micEnabled);
-  micEnabledRef.current = micEnabled;
   const busyRef = useRef(false);
+  const voiceGuard = useRef(new VoiceInputGuard());
+  const mountedRef = useRef(true);
   const recRef = useRef<any>(null);
   const armedUntilRef = useRef(0);
   const resumeMicRef = useRef<(() => void) | null>(null);
@@ -91,6 +101,7 @@ function Index() {
       finishSpeechRef.current = resolve;
       u.onstart = () => {
         setState("speaking");
+        voiceGuard.current.markSpoken(t, Date.now());
         window.__lovableEvents?.track?.("project.response_spoken", { voice_source: "browser" });
       };
       u.onend = () => { finishSpeechRef.current = null; resolve(); };
@@ -105,21 +116,22 @@ function Index() {
     if (mutedRef.current) return;
     const controller = new AbortController();
     speechRequestRef.current = controller;
-    let url: string | null = null;
+    let playbackStarted = false;
     setAnalyser(null);
     setSpeechTrack(null);
     try {
-      // Stream: the audio element starts playing as soon as the first bytes arrive.
       await prepararAudio();
       const audio = audioRef.current;
       if (!audio || controller.signal.aborted || mutedRef.current) return;
-      url = null;
       controller.signal.addEventListener("abort", () => audio.pause());
       audio.src = `/api/tts?text=${encodeURIComponent(t)}`;
       await new Promise<void>((resolve, reject) => {
         let tracked = false;
         finishSpeechRef.current = resolve;
         audio.onplaying = () => {
+          if (controller.signal.aborted || mutedRef.current) { audio.pause(); resolve(); return; }
+          playbackStarted = true;
+          voiceGuard.current.markSpoken(t, Date.now());
           setAnalyser(analyserRef.current);
           setVoiceSource("fish");
           setState("speaking");
@@ -133,9 +145,12 @@ function Index() {
         audio.play().catch(reject);
       });
     } catch {
-      if (!controller.signal.aborted && !mutedRef.current) await falarNavegador(t);
+      const audio = audioRef.current;
+      if (audio) { audio.pause(); audio.onplaying = null; audio.onended = null; audio.onerror = null; }
+      if (canUseBrowserFallback(controller.signal.aborted, mutedRef.current, playbackStarted)) await falarNavegador(t);
     } finally {
-      if (url) URL.revokeObjectURL(url);
+      const audio = audioRef.current;
+      if (audio) { audio.onplaying = null; audio.onended = null; audio.onerror = null; }
       finishSpeechRef.current = null;
       if (speechRequestRef.current === controller) speechRequestRef.current = null;
       setAnalyser(null);
@@ -143,46 +158,54 @@ function Index() {
     }
   }, [prepararAudio]);
 
-  const pararFala = () => {
-    speechRequestRef.current?.abort();
-    audioRef.current?.pause();
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
-    finishSpeechRef.current?.();
-    finishSpeechRef.current = null;
-    setAnalyser(null);
-    setSpeechTrack(null);
-    setState("standby");
-  };
-
   const enviar = useCallback(
     async (pergunta: string, origem: "text" | "voice" | "suggestion" = "text") => {
       const q = pergunta.trim();
-      if (!q || busyRef.current) return;
+      if (!q || busyRef.current || !mountedRef.current) return;
+      if (origem === "voice" && !voiceGuard.current.acceptQuestion(q, Date.now())) return;
       window.__lovableEvents?.track?.("project.question_sent", { input_method: origem });
       // Unlock audio during the user's gesture, before waiting for the answer.
       if (!mutedRef.current) void prepararAudio().catch(() => {});
       busyRef.current = true;
+      voiceGuard.current.startTurn();
       armedUntilRef.current = 0;
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
       const recognition = recRef.current;
       recRef.current = null;
       recognition?.abort();
-      const novo: Msg[] = [...msgsRef.current, { role: "user", content: q }];
+      const previous = msgsRef.current.filter((m) => !m.failedQuestion);
+      const last = previous.at(-1);
+      const novo: Msg[] = last?.role === "user" && last.content === q
+        ? previous : [...previous, { role: "user", content: q }];
+      msgsRef.current = novo;
       setMsgs(novo);
       setTexto("");
       setParcial("");
       setState("processing");
       try {
-        const { reply } = await conversar({ data: { messages: novo.slice(-12) } });
-        setMsgs((m) => [...m, { role: "assistant", content: reply }]);
-        await falar(reply);
+        const result = await conversar({ data: { messages: novo.slice(-12).map(({ role, content }) => ({ role, content })) } });
+        if (!mountedRef.current) return;
+        const answer: Msg = result.status === "error"
+          ? { role: "assistant", content: result.reply, failedQuestion: q }
+          : { role: "assistant", content: result.reply };
+        msgsRef.current = [...novo, answer];
+        setMsgs(msgsRef.current);
+        if (result.status === "error") setTexto(q);
+        else await falar(result.reply);
       } catch {
-        setMsgs((m) => [...m, { role: "assistant", content: "Miau! Não consegui responder agora. Tenta de novo?" }]);
+        if (mountedRef.current) {
+          const result = failedResponse("network_error");
+          msgsRef.current = [...novo, { role: "assistant", content: result.reply, failedQuestion: q }];
+          setMsgs(msgsRef.current);
+          setTexto(q);
+        }
       } finally {
+        voiceGuard.current.endTurn(Date.now());
         busyRef.current = false;
-        setState("standby");
-        if (micEnabledRef.current) {
-          micTimerRef.current = setTimeout(() => resumeMicRef.current?.(), ECHO_COOLDOWN_MS);
+        armedUntilRef.current = 0;
+        if (mountedRef.current) {
+          setState("standby");
+          if (micEnabledRef.current) micTimerRef.current = setTimeout(() => resumeMicRef.current?.(), ECHO_COOLDOWN_MS);
         }
       }
     },
@@ -192,21 +215,6 @@ function Index() {
   const enviarRef = useRef(enviar);
   enviarRef.current = enviar;
 
-  const pararMicrofone = useCallback(() => {
-    micEnabledRef.current = false;
-    setMicEnabled(false);
-    armedUntilRef.current = 0;
-    setParcial("");
-    if (micTimerRef.current) {
-      clearTimeout(micTimerRef.current);
-      micTimerRef.current = null;
-    }
-    const rec = recRef.current;
-    recRef.current = null;
-    rec?.abort();
-    if (!busyRef.current) setState("standby");
-  }, []);
-
   useEffect(() => {
     const w = window as any;
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -214,18 +222,24 @@ function Index() {
     let disposed = false;
     const start = () => {
       if (disposed || !micEnabledRef.current || busyRef.current || recRef.current || document.hidden) return;
+      if (!voiceGuard.current.canListen(Date.now())) {
+        if (micTimerRef.current) clearTimeout(micTimerRef.current);
+        micTimerRef.current = setTimeout(start, voiceGuard.current.waitMs(Date.now()));
+        return;
+      }
       const rec = new SR();
       rec.lang = "pt-BR";
       rec.continuous = true;
       rec.interimResults = true;
       recRef.current = rec;
       rec.onresult = (ev: any) => {
-        if (disposed || !micEnabledRef.current || busyRef.current || recRef.current !== rec) return;
+        if (disposed || !micEnabledRef.current || busyRef.current || recRef.current !== rec || !voiceGuard.current.canListen(Date.now())) return;
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          if (!micEnabledRef.current || busyRef.current || recRef.current !== rec) return;
+          if (busyRef.current || recRef.current !== rec) return;
           const result = ev.results[i];
           const text: string = result[0].transcript;
           if (!result.isFinal) continue;
+          if (voiceGuard.current.isEcho(text, Date.now())) { armedUntilRef.current = 0; continue; }
           const parsed = voiceQuestion(text, armedUntilRef.current, Date.now());
           armedUntilRef.current = parsed.armedUntil;
           setParcial("");
@@ -236,7 +250,7 @@ function Index() {
         }
       };
       rec.onstart = () => {
-        if (recRef.current === rec && micEnabledRef.current && !busyRef.current) {
+        if (recRef.current === rec && !busyRef.current) {
           setMicError(null);
           setState("listening");
         }
@@ -270,12 +284,13 @@ function Index() {
     };
     const visibility = () => {
       if (document.hidden) {
+        if (micTimerRef.current) clearTimeout(micTimerRef.current);
         armedUntilRef.current = 0;
         const rec = recRef.current;
         recRef.current = null;
         rec?.abort();
         if (!busyRef.current) setState("standby");
-      } else if (micEnabledRef.current) start();
+      } else start();
     };
     resumeMicRef.current = start;
     document.addEventListener("visibilitychange", visibility);
@@ -290,108 +305,101 @@ function Index() {
     };
   }, []);
 
-  const alternarMicrofone = () => {
-    if (!srSupported) return;
-    if (micEnabledRef.current) {
-      pararMicrofone();
-      return;
-    }
-    setMicError(null);
-    if (!mutedRef.current) void prepararAudio().catch(() => {});
-    micEnabledRef.current = true;
-    setMicEnabled(true);
-    resumeMicRef.current?.();
-  };
-
-  useEffect(() => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+    mountedRef.current = false;
+    if (micTimerRef.current) clearTimeout(micTimerRef.current);
     recRef.current?.stop();
     speechRequestRef.current?.abort();
     audioRef.current?.pause();
     finishSpeechRef.current?.();
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     void ctxRef.current?.close();
+    };
   }, []);
 
+  const busy = state === "processing" || state === "speaking";
+  const alternarMicrofone = () => {
+    micEnabledRef.current = !micEnabledRef.current;
+    setMicEnabled(micEnabledRef.current);
+    if (micEnabledRef.current) {
+      setMicError(null);
+      void prepararAudio().catch(() => {});
+      resumeMicRef.current?.();
+    } else {
+      if (micTimerRef.current) clearTimeout(micTimerRef.current);
+      armedUntilRef.current = 0;
+      const rec = recRef.current;
+      recRef.current = null;
+      rec?.abort();
+      if (!busyRef.current) setState("standby");
+    }
+  };
+
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 px-3 py-4 sm:gap-8 sm:px-4 sm:py-8 lg:grid-cols-[1fr_1.15fr] lg:py-12">
-        <section className="flex min-w-0 flex-col items-center gap-3 sm:gap-6">
-          <h1 className="sr-only">Quitério</h1>
-          <div className="relative px-6 pb-5 pt-6 sm:px-10 sm:pb-8 sm:pt-10">
-            <QuiterioAvatar
-              state={state}
-              analyser={voiceSource === "fish" ? analyser : null}
-              speechTrack={voiceSource === "fish" ? speechTrack : null}
-              audioElement={voiceSource === "fish" ? audioRef.current : null}
-              className="h-52 w-52 sm:h-64 sm:w-64 md:h-80 md:w-80"
-            />
+    <main className="neon-grid min-h-dvh overflow-x-hidden bg-background text-foreground">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:px-6 sm:py-8">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] uppercase text-primary">Biblioteca CECMQ</p>
+            <h1 className="neon-text truncate font-display text-2xl font-semibold sm:text-4xl">Agente Quitério</h1>
           </div>
+          <span className="neon-chip inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
+            <span className={`h-2 w-2 rounded-full ${state === "standby" ? "bg-muted-foreground" : "animate-pulse bg-primary"}`} />
+            {STATUS[state]}
+          </span>
+        </header>
 
-        </section>
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-8">
+          <section className="flex min-w-0 flex-col items-center gap-4">
+            <div className="relative p-4 sm:p-6">
+              <QuiterioAvatar
+                state={state}
+                analyser={voiceSource === "fish" ? analyser : null}
+                speechTrack={voiceSource === "fish" ? speechTrack : null}
+                audioElement={voiceSource === "fish" ? audioRef.current : null}
+                className="h-48 w-48 sm:h-64 sm:w-64 md:h-72 md:w-72"
+              />
+            </div>
 
-        <section className="flex min-w-0 flex-col self-start rounded-3xl border bg-card shadow-sm">
-          {(!srSupported || micError) && (
-            <p role="status" className="border-b p-3 text-xs text-destructive sm:p-4">
-              {!srSupported ? "Seu navegador não reconhece voz. Use o Chrome ou Edge, ou escreva abaixo." : micError}
-            </p>
-          )}
+          </section>
 
-          <div className="space-y-3 overflow-hidden p-3 sm:p-4">
-            {(() => {
-              const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
-              return lastUser < 0 ? msgs.slice(-1) : msgs.slice(lastUser);
-            })().map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <p
-                  className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed sm:max-w-[85%] sm:text-base ${
-                    m.role === "user"
-                      ? "rounded-br-sm bg-primary text-primary-foreground"
-                      : "rounded-bl-sm bg-secondary text-secondary-foreground"
-                  }`}
-                >
-                  {m.content}
-                </p>
-              </div>
-            ))}
-            {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void enviar(texto, "text");
-            }}
-            className="flex gap-2 border-t p-3 sm:p-4"
-          >
-            <button
-              type="button"
-              onClick={alternarMicrofone}
-              disabled={!srSupported}
-              aria-pressed={micEnabled}
-              aria-label={micEnabled ? "Desativar microfone" : "Ativar microfone e chamar por Quitério"}
-              title={micEnabled ? "Ouvindo: diga Quitério e sua pergunta" : "Ativar microfone"}
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
-                micEnabled ? "border-accent bg-accent text-accent-foreground" : "bg-background text-foreground hover:bg-secondary"
-              }`}
-            >
-              {micEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-            </button>
-            <input
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="Escreva para o Quitério…"
-              className="min-w-0 flex-1 rounded-full border bg-background px-4 py-2.5 text-base outline-none focus:ring-2 focus:ring-ring"
-            />
-            <button
-              type="submit"
-              disabled={!texto.trim() || state === "processing"}
-              aria-label="Enviar"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
-        </section>
+          <section className="neon-panel flex min-w-0 flex-col self-start rounded-lg">
+            {(!srSupported || micError) && (
+              <p role="status" className="border-b p-3 text-xs text-destructive sm:p-4">
+                {!srSupported ? "Seu navegador não reconhece voz. Use o Chrome ou Edge, ou escreva abaixo." : micError}
+              </p>
+            )}
+            <div className="space-y-3 overflow-hidden p-3 sm:p-4">
+              {(() => {
+                const lastUser = msgs.map((m) => m.role).lastIndexOf("user");
+                return lastUser < 0 ? msgs.slice(-1) : msgs.slice(lastUser);
+              })().map((m, i) => (
+                <div key={i} className={`flex min-w-0 items-end gap-1 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <p className={`max-w-[88%] break-words rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed sm:text-base ${
+                    m.role === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "neon-bubble rounded-bl-sm text-secondary-foreground"}`}>
+                    {m.content}
+                  </p>
+                  {m.failedQuestion && <Button variant="ghost" size="icon" aria-label="Tentar pergunta novamente" title="Tentar novamente" disabled={busy} onClick={() => void enviar(m.failedQuestion ?? "")}><RotateCcw /></Button>}
+                </div>
+              ))}
+              {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void enviar(texto, "text"); }} className="flex min-w-0 gap-2 border-t p-3 sm:p-4">
+              <Button variant="outline" size="icon" type="button" onClick={alternarMicrofone} disabled={!srSupported}
+                aria-pressed={micEnabled} aria-label={micEnabled ? "Desativar microfone" : "Ativar microfone e chamar por Quitério"}
+                title={micEnabled ? "Desativar microfone" : "Ativar microfone"} className="h-11 w-11 shrink-0 rounded-full">
+                {micEnabled ? <Mic /> : <MicOff />}
+              </Button>
+              <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva para o Quitério…" aria-label="Mensagem"
+                className="min-w-0 flex-1 rounded-full border bg-input/30 px-4 py-2.5 text-base outline-none focus:ring-2 focus:ring-ring" />
+              <Button size="icon" type="submit" disabled={!texto.trim() || busy} aria-label="Enviar" className="neon-send h-11 w-11 shrink-0 rounded-full">
+                <Send />
+              </Button>
+            </form>
+          </section>
+        </div>
       </div>
     </main>
   );

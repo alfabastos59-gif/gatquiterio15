@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { cleanReply, type AssistantResult } from "./assistant-response";
 
 const Input = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) })).min(1).max(20),
@@ -31,7 +32,7 @@ async function responderComFallback(messages: Mensagem[]): Promise<string> {
 
 export const conversarComQuiterio = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => Input.parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<AssistantResult> => {
     const ultima = data.messages[data.messages.length - 1]?.content ?? "";
 
     try {
@@ -62,13 +63,13 @@ ${contextoBiblioteca(ultima)}`;
         }
       }
 
-      if (text.trim()) return { reply: text.trim() };
+      if (text.trim()) return { status: "ok", reply: cleanReply(text) };
       console.warn("[Quitério] O gateway de IA retornou uma resposta vazia; usando o fallback local.");
-      return { reply: await responderComFallback(data.messages) };
+      return { status: "ok", reply: cleanReply(await responderComFallback(data.messages)) };
     } catch (error) {
       const status = obterStatusHttp(error);
       const statusInfo = status === undefined ? "status HTTP desconhecido" : `HTTP ${status}`;
       console.error(`[Quitério] Falha ao processar a resposta de IA (${statusInfo}); usando fallback local.`, error);
-      return { reply: await responderComFallback(data.messages) };
+      return { status: "ok", reply: cleanReply(await responderComFallback(data.messages)) };
     }
   });

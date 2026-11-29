@@ -9,3 +9,5 @@
 - [x] Adicionar eventos de análise para perguntas enviadas e respostas faladas sem conteúdo das conversas.
 - [x] Ensinar ao Quitério as regras de participação na Missão; testes das regras aprovados.
 - [x] Verificar respostas sobre livros e Missão no navegador.
+- [x] Aplicar a versão enviada preservando microfone por toque, voz rápida e conversa sem histórico visível.
+- [x] Verificar testes, visual e duas perguntas consecutivas na versão atualizada.
