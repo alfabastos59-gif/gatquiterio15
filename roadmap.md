@@ -1,5 +1,4 @@
 # Quitério
-- [x] Melhorar atenção ao usuário, balanço da cabeça e expressões durante a fala; verificar conversa e celular.
 - [x] Retirar sugestões e aproximar escrita e microfone das respostas.
 - [x] Adicionar botão direto de microfone com chamada por Quitério e pausa contra eco.
 - [x] Adicionar resposta local de reserva para acervo, empréstimo e Missão Quitério quando a IA falhar.

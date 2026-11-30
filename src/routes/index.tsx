@@ -356,7 +356,6 @@ function Index() {
             <div className="relative p-4 sm:p-6">
               <QuiterioAvatar
                 state={state}
-                speechText={msgs.at(-1)?.role === "assistant" ? msgs.at(-1)?.content ?? "" : ""}
                 analyser={voiceSource === "fish" ? analyser : null}
                 speechTrack={voiceSource === "fish" ? speechTrack : null}
                 audioElement={voiceSource === "fish" ? audioRef.current : null}

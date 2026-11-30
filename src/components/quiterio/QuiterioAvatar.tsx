@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from "motion/react";
 import quiterioVideo from "@/assets/quiterio_alpha.mp4.asset.json";
 import poster from "@/assets/quiterio_transparent.png.asset.json";
 import mouthTrack from "@/assets/quiterio-mouth.json";
-import { expressionForSpeech, expressionPose, pointerAttention } from "./avatar-expression";
 import {
   CLOSED_MOUTH,
   analyzeLiveSpeech,
@@ -22,7 +21,6 @@ interface QuiterioAvatarProps {
   analyser?: AnalyserNode | null;
   speechTrack?: SpeechTrack | null;
   audioElement?: HTMLAudioElement | null;
-  speechText?: string;
   className?: string;
 }
 
@@ -31,41 +29,14 @@ export function QuiterioAvatar({
   analyser = null,
   speechTrack = null,
   audioElement = null,
-  speechText = "",
   className = "h-64 w-64 md:h-80 md:w-80",
 }: QuiterioAvatarProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const attentionRef = useRef({ x: 0, y: 0 });
-  const expressionRef = useRef(expressionForSpeech(speechText));
-  expressionRef.current = expressionForSpeech(speechText);
   const playbackRef = useRef({ state, analyser, speechTrack, audioElement });
   playbackRef.current = { state, analyser, speechTrack, audioElement };
   const [ready, setReady] = useState(false);
   const reduceMotion = useReducedMotion();
-  const reducedMotionRef = useRef(reduceMotion);
-  reducedMotionRef.current = reduceMotion;
-
-  useEffect(() => {
-    const reset = () => { attentionRef.current = { x: 0, y: 0 }; };
-    const follow = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || reducedMotionRef.current) return;
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      attentionRef.current = pointerAttention(event.clientX, event.clientY,
-        rect.left + rect.width / 2, rect.top + rect.height / 2, window.innerWidth, window.innerHeight);
-    };
-    const leave = (event: PointerEvent) => { if (!event.relatedTarget) reset(); };
-    window.addEventListener("pointermove", follow, { passive: true });
-    window.addEventListener("pointerout", leave);
-    window.addEventListener("blur", reset);
-    return () => {
-      window.removeEventListener("pointermove", follow);
-      window.removeEventListener("pointerout", leave);
-      window.removeEventListener("blur", reset);
-    };
-  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -76,11 +47,7 @@ export function QuiterioAvatar({
     buffer.width = 360;
     buffer.height = 960;
     const bufferCtx = buffer.getContext("2d", { willReadFrequently: true });
-    const face = document.createElement("canvas");
-    face.width = 360;
-    face.height = 480;
-    const faceCtx = face.getContext("2d");
-    if (!ctx || !bufferCtx || !faceCtx) return;
+    if (!ctx || !bufferCtx) return;
 
     let raf = 0;
     let lastDraw = 0;
@@ -88,7 +55,6 @@ export function QuiterioAvatar({
     let timeSamples = new Uint8Array(256);
     let freqSamples = new Uint8Array(128);
     let failed = false;
-    let pose = { x: 0, y: 0, tilt: 0 };
     const trackedPoints = mouthTrack.points as [number, number][];
 
     const draw = (now: number) => {
@@ -158,35 +124,6 @@ export function QuiterioAvatar({
           ctx.ellipse(x, cy, rx, ry, 0, Math.PI * 1.12, Math.PI * 1.88);
           ctx.stroke();
         }
-        // Deform only the tracked head, tapering continuously to zero at the neck.
-        // The mouth, glasses and eyes travel together; never paint replacement pupils.
-        const desired = expressionPose(current, expressionRef.current, now, mouth.open,
-          attentionRef.current, Boolean(reducedMotionRef.current));
-        const blend = 1 - Math.exp(-Math.min(dt, 100) / 160);
-        pose = {
-          x: pose.x + (desired.x - pose.x) * blend,
-          y: pose.y + (desired.y - pose.y) * blend,
-          tilt: pose.tilt + (desired.tilt - pose.tilt) * blend,
-        };
-        if (point) {
-          faceCtx.clearRect(0, 0, 360, 480);
-          faceCtx.drawImage(canvas, 0, 0);
-          ctx.clearRect(0, 0, 360, 480);
-          const neck = Math.min(310, point[1] + 64);
-          const weight = (y: number) => {
-            const t = Math.min(1, Math.max(0, (neck - y) / 60));
-            return t * t * (3 - 2 * t);
-          };
-          for (let y = 0; y < 480; y += 2) {
-            const w = weight(y);
-            const top = y + pose.y * w;
-            const bottom = y + 2 + pose.y * weight(y + 2);
-            const shift = (pose.x + (neck - y) * pose.tilt) * w;
-            ctx.drawImage(face, 0, y, 360, 2, shift, top, 360, bottom - top + 0.2);
-          }
-        }
-        canvas.dataset["expression"] = current === "speaking" ? expressionRef.current : current;
-        canvas.dataset["attentionX"] = pose.x.toFixed(2);
         setReady(true);
       } catch {
         failed = true;
@@ -214,7 +151,7 @@ export function QuiterioAvatar({
   }, [reduceMotion, state]);
 
   return (
-    <div ref={containerRef} className={`relative flex select-none items-center justify-center ${className}`}>
+    <div className={`relative flex select-none items-center justify-center ${className}`}>
       <motion.div
         className="relative h-full w-full"
         animate={reduceMotion ? { y: 0 } : { y: [0, -5, 0] }}
