@@ -40,3 +40,4 @@ use the editor.
 
 ## Conversation reliability
 - Use browser-safe voice guards for cooldown, recent speech and duplicate recognition, and structured assistant results for recovery; this prevents feedback loops and preserves a failed question without replaying speech.
+- Animate avatar gaze, nods and expressions with motion transforms on wrapper layers (pointer-driven springs, speech energy from the live mouth shape, per-state loops); the video itself has fixed footage, so transforms are the only distortion-free way to react.

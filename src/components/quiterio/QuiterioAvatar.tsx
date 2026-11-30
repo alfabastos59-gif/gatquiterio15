@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import quiterioVideo from "@/assets/quiterio_alpha.mp4.asset.json";
 import poster from "@/assets/quiterio_transparent.png.asset.json";
 import mouthTrack from "@/assets/quiterio-mouth.json";
@@ -36,7 +36,45 @@ export function QuiterioAvatar({
   const playbackRef = useRef({ state, analyser, speechTrack, audioElement });
   playbackRef.current = { state, analyser, speechTrack, audioElement };
   const [ready, setReady] = useState(false);
+  const energyRef = useRef<{ set: (v: number) => void }>({ set: () => {} });
   const reduceMotion = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Gaze: pointer position relative to the avatar, -1..1 on each axis.
+  const gazeX = useMotionValue(0);
+  const gazeY = useMotionValue(0);
+  // Speech energy (0..1) drives nods and emphasis while talking.
+  const energy = useMotionValue(0);
+  const springCfg = { stiffness: 90, damping: 16, mass: 0.6 };
+  const sx = useSpring(gazeX, springCfg);
+  const sy = useSpring(gazeY, springCfg);
+  const se = useSpring(energy, { stiffness: 260, damping: 18 });
+  const rotateY = useTransform(sx, (v) => v * 12);
+  const rotateXGaze = useTransform(sy, (v) => v * -7);
+  const rotateX = useTransform([rotateXGaze, se], ([g = 0, e = 0]: number[]) => g + e * 6);
+  const shiftX = useTransform(sx, (v) => v * 8);
+  const shiftY = useTransform([sy, se], ([g = 0, e = 0]: number[]) => g * 5 + e * 4);
+  const scale = useTransform(se, (e) => 1 + e * 0.025);
+
+  // Follow the mouse (or finger); drift back to looking at the visitor when idle.
+  useEffect(() => {
+    if (reduceMotion) return;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const onMove = (e: PointerEvent) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height * 0.4;
+      const nx = (e.clientX - cx) / (window.innerWidth / 2);
+      const ny = (e.clientY - cy) / (window.innerHeight / 2);
+      gazeX.set(Math.max(-1, Math.min(1, nx)));
+      gazeY.set(Math.max(-1, Math.min(1, ny)));
+      clearTimeout(idle);
+      idle = setTimeout(() => { gazeX.set(0); gazeY.set(0); }, 4000);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => { window.removeEventListener("pointermove", onMove); clearTimeout(idle); };
+  }, [reduceMotion, gazeX, gazeY]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -88,6 +126,7 @@ export function QuiterioAvatar({
           }
         }
         mouth = current === "speaking" ? smoothMouthShape(mouth, target, dt) : { ...CLOSED_MOUTH };
+        energyRef.current.set(current === "speaking" ? Math.min(1, mouth.open * 1.3) : 0);
 
         // Smoothly track the nose between frames so the mouth glides with head turns.
         const point = interpolateMouthPoint(trackedPoints, video.currentTime, mouthTrack.fps);
@@ -143,6 +182,8 @@ export function QuiterioAvatar({
     };
   }, []);
 
+  energyRef.current = reduceMotion ? { set: () => {} } : energy;
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -150,16 +191,35 @@ export function QuiterioAvatar({
     else video.play().catch(() => {});
   }, [reduceMotion, state]);
 
+  // Expressions per moment: curious tilt when listening, thoughtful look-up
+  // while thinking, lively bob while speaking, calm breathing at rest.
+  const expression = reduceMotion
+    ? { rotate: 0, y: 0 }
+    : state === "listening"
+      ? { rotate: [-7, -5, -7], y: [0, -3, 0] }
+      : state === "processing"
+        ? { rotate: [4, 7, 4], y: [-4, -7, -4] }
+        : state === "speaking"
+          ? { rotate: [-2, 2, -1.5, 2.5, -2], y: [0, -2, 0] }
+          : { rotate: [0, 1.5, 0, -1.5, 0], y: [0, -5, 0] };
+  const duration = state === "speaking" ? 2.2 : state === "processing" ? 1.8 : 3.4;
+
   return (
-    <div className={`relative flex select-none items-center justify-center ${className}`}>
+    <div ref={containerRef} className={`relative flex select-none items-center justify-center ${className}`} style={{ perspective: 900 }}>
       <motion.div
         className="relative h-full w-full"
-        animate={reduceMotion ? { y: 0 } : { y: [0, -5, 0] }}
-        transition={{ repeat: Infinity, duration: 3.4, ease: "easeInOut" }}
+        style={{ rotateX, rotateY, x: shiftX, y: shiftY, scale, transformOrigin: "50% 70%" }}
+      >
+      <motion.div
+        className="relative h-full w-full"
+        style={{ transformOrigin: "50% 80%" }}
+        animate={expression}
+        transition={{ repeat: Infinity, duration, ease: "easeInOut" }}
       >
         <img src={poster.url} alt="Quitério, o gatinho da biblioteca" className={`absolute inset-0 h-full w-full object-contain ${ready ? "invisible" : ""}`} />
         <canvas ref={canvasRef} width={360} height={480} role="img" aria-label="Quitério, o gatinho animado da biblioteca" data-state={state} className={`h-full w-full object-contain ${ready ? "" : "invisible"}`} />
         <video ref={videoRef} src={quiterioVideo.url} loop muted playsInline autoPlay preload="auto" crossOrigin="anonymous" className="hidden" aria-hidden="true" />
+      </motion.div>
       </motion.div>
     </div>
   );
