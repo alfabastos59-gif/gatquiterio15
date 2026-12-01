@@ -1,6 +1,7 @@
 import { amostraDisponivel, buscarAutores, buscarLivros, norm, REGRAS_EMPRESTIMO } from "./biblioteca";
 import { MISSAO_QUITERIO } from "./missao-quiterio";
 import { respostaMariaQuiteria } from "./maria-quiteria";
+import { respostaSobreProjeto } from "./sobre-projeto";
 
 export type MensagemConversa = { role: "user" | "assistant"; content: string };
 
@@ -85,6 +86,8 @@ export function respostaLocalQuiterio(messages: MensagemConversa[]): string {
       .find((m) => m.role === "assistant")?.content ?? "",
   );
 
+  const projeto = respostaSobreProjeto(q, anteriorAssistente);
+  if (projeto) return projeto;
   const historia = respostaMariaQuiteria(q, anteriorAssistente);
   if (historia) return historia;
   if (ehSobreMissao(q, anteriorAssistente)) return responderMissao(q);

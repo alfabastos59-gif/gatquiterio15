@@ -1,4 +1,5 @@
 # Quitério
+- [x] Ensinar autoria, ano e propósito educacional do aplicativo; testar perguntas e continuação.
 - [x] Acrescentar biografia documentada de Maria Quitéria à IA e à resposta de reserva; verificar perguntas e continuação.
 - [x] Retirar sugestões e aproximar escrita e microfone das respostas.
 - [x] Adicionar botão direto de microfone com chamada por Quitério e pausa contra eco.
