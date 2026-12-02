@@ -5,6 +5,7 @@ export const SOBRE_PROJETO = {
   autores: "alunos do Educa Mais Bahia (Info CECMQ - TI)",
   ano: 2026,
   escola: "Colégio Estadual do Campo Maria Quitéria de tempo integral",
+  endereco: "Estrada de São José s/n - Distrito de Maria Quitéria",
   visao: "Tecnologia desenvolvida por quem vive a educação. No Educa Mais Bahia, nossos alunos transformam conhecimento em inovação, criando aplicativos que simplificam a rotina escolar, fortalecem a organização e promovem experiências mais humanas. Cada aplicativo desenvolvido representa aprendizado, criatividade e o compromisso de usar a tecnologia para gerar impacto positivo na educação.",
   biblioteca: "A biblioteca é o coração de toda escola: estudantes descobrem novos mundos, professores encontram apoio para suas aulas e a comunidade constrói o hábito da leitura. Sem organização, o acervo pode ficar esquecido ou sofrer extravios.",
   funcionalidades: ["cadastrar livros", "controlar empréstimos e devoluções", "identificar títulos disponíveis", "gerar relatórios para a gestão escolar"],
@@ -15,6 +16,7 @@ export function contextoSobreProjeto() {
   const p = SOBRE_PROJETO;
   return `ORIGEM E PROPÓSITO DO APLICATIVO DA BIBLIOTECA (informados pelo responsável):
 Desenvolvido pelos ${p.autores} em ${p.ano}, para o ${p.escola}.
+Localização do Colégio Estadual do Campo Maria Quitéria: ${p.endereco}. Não invente cidade, CEP, coordenadas ou orientações de trajeto.
 ${p.visao}
 ${p.biblioteca}
 O sistema permite ${p.funcionalidades.join(", ")}.
@@ -25,6 +27,12 @@ Estas funcionalidades são do sistema da biblioteca, não poderes deste assisten
 export function respostaSobreProjeto(pergunta: string, anterior = ""): string | undefined {
   const q = norm(pergunta);
   const contexto = norm(anterior);
+  const pedeLocalizacao = /(localiza|endereco|onde.*(fica|situad|localiz)|como.*cheg)/.test(q);
+  const mencionaEscola = /(colegio|escola|cecmq)/.test(q);
+  const contextoEscola = /(colegio estadual do campo maria quiteria|aplicativo da biblioteca|educa mais bahia)/.test(contexto);
+  if (pedeLocalizacao && (mencionaEscola || contextoEscola)) {
+    return `O Colégio Estadual do Campo Maria Quitéria fica na ${SOBRE_PROJETO.endereco}.`;
+  }
   const explicita = /(educa mais|info cecmq|quem.*(criou|cria|desenvolv|fez|autor|aplicativo|sistema|software)|(?:criou|criado|criador|desenvolv|autoria).*(aplicativo|sistema|software)|(?:aplicativo|sistema|software).*(biblioteca|escola|criad|desenvolv|serve|objetivo|funciona)|(?:por que|porque|importancia|proposito|objetivo).*(software|sistema|aplicativo))/.test(q);
   const continuacao = contexto.includes("educa mais bahia") && /^(e |quando|em que ano|qual ano|por que|porque|para que|qual.*objetivo|como.*ajuda|o que.*faz|conte mais|continue|e a escola|qual escola|para qual)/.test(q);
   if (!explicita && !continuacao) return undefined;

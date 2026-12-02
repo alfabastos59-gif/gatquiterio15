@@ -5,6 +5,21 @@ import { respostaLocalQuiterio } from "@/lib/resposta-local";
 const perguntar = (content: string) => respostaLocalQuiterio([{ role: "user", content }]);
 
 describe("conhecimento institucional do aplicativo", () => {
+  it("informa o endereço do colégio fornecido pelo responsável", () => {
+    expect(SOBRE_PROJETO.endereco).toBe("Estrada de São José s/n - Distrito de Maria Quitéria");
+    expect(perguntar("Onde fica o Colégio Estadual do Campo Maria Quitéria?")).toContain("Estrada de São José s/n - Distrito de Maria Quitéria");
+    expect(perguntar("Qual é o endereço da escola?")).toContain("Estrada de São José s/n - Distrito de Maria Quitéria");
+    expect(contextoSobreProjeto()).toContain("Estrada de São José s/n - Distrito de Maria Quitéria");
+  });
+  it("responde localização em continuação sem confundir com a biografia", () => {
+    const resposta = respostaLocalQuiterio([
+      { role: "user", content: "Quem desenvolveu o aplicativo?" },
+      { role: "assistant", content: perguntar("Quem desenvolveu o aplicativo?") },
+      { role: "user", content: "Onde fica?" },
+    ]);
+    expect(resposta).toContain("Estrada de São José s/n - Distrito de Maria Quitéria");
+    expect(perguntar("Onde nasceu Maria Quitéria?")).toContain("Itapororocas");
+  });
   it("atribui o desenvolvimento aos alunos informados", () => {
     expect(perguntar("Quem desenvolveu o aplicativo?")).toContain("alunos do Educa Mais Bahia (Info CECMQ - TI)");
   });
