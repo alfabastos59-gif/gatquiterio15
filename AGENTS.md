@@ -41,5 +41,6 @@ use the editor.
 - Keep historical biographies in browser-safe, source-referenced knowledge modules shared by AI context and local fallback, so historical answers and follow-ups remain consistent when the gateway is unavailable.
 
 ## Conversation reliability
+- Classify browser speech-recognition errors in a browser-safe helper; stop automatic retries on service/device/permission failures and preserve retries for silence or deliberate aborts, so failures are visible without repeated permission attempts.
 - Use browser-safe voice guards for cooldown, recent speech and duplicate recognition, and structured assistant results for recovery; this prevents feedback loops and preserves a failed question without replaying speech.
 - Animate avatar gaze, nods and expressions with motion transforms on wrapper layers (pointer-driven springs, speech energy from the live mouth shape, per-state loops); the video itself has fixed footage, so transforms are the only distortion-free way to react.

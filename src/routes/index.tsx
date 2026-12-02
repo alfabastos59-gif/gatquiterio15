@@ -9,6 +9,7 @@ import { conversarComQuiterio } from "@/lib/quiterio.functions";
 import { Button } from "@/components/ui/button";
 import { VoiceInputGuard, canUseBrowserFallback } from "@/lib/voice-guard";
 import { failedResponse } from "@/lib/assistant-response";
+import { microphoneError } from "@/lib/microphone-errors";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -238,7 +239,10 @@ function Index() {
           if (busyRef.current || recRef.current !== rec) return;
           const result = ev.results[i];
           const text: string = result[0].transcript;
-          if (!result.isFinal) continue;
+          if (!result.isFinal) {
+            setParcial(text);
+            continue;
+          }
           if (voiceGuard.current.isEcho(text, Date.now())) { armedUntilRef.current = 0; continue; }
           const parsed = voiceQuestion(text, armedUntilRef.current, Date.now());
           armedUntilRef.current = parsed.armedUntil;
@@ -258,19 +262,25 @@ function Index() {
       rec.onend = () => {
         if (recRef.current !== rec) return;
         recRef.current = null;
+        setParcial("");
         if (!disposed && micEnabledRef.current && !busyRef.current) {
+          setState("standby");
           micTimerRef.current = setTimeout(start, ECHO_COOLDOWN_MS);
         }
       };
       rec.onerror = (e: any) => {
         if (recRef.current !== rec || disposed) return;
-        if (["not-allowed", "service-not-allowed", "audio-capture"].includes(e.error)) {
+        const message = microphoneError(e.error);
+        if (message) {
+          if (micTimerRef.current) clearTimeout(micTimerRef.current);
+          armedUntilRef.current = 0;
           micEnabledRef.current = false;
           setMicEnabled(false);
+          setParcial("");
           recRef.current = null;
           rec.abort();
           setState("standby");
-          setMicError(e.error === "audio-capture" ? "Microfone indisponível." : "Permissão do microfone necessária para conversar por voz.");
+          setMicError(message);
         }
       };
       try {
@@ -279,6 +289,7 @@ function Index() {
         micEnabledRef.current = false;
         setMicEnabled(false);
         recRef.current = null;
+        setState("standby");
         setMicError("Não foi possível ativar o microfone neste navegador.");
       }
     };
@@ -330,6 +341,7 @@ function Index() {
     } else {
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
       armedUntilRef.current = 0;
+      setParcial("");
       const rec = recRef.current;
       recRef.current = null;
       rec?.abort();
@@ -389,7 +401,7 @@ function Index() {
             <form onSubmit={(e) => { e.preventDefault(); void enviar(texto, "text"); }} className="flex min-w-0 gap-2 border-t p-3 sm:p-4">
               <Button variant="outline" size="icon" type="button" onClick={alternarMicrofone} disabled={!srSupported}
                 aria-pressed={micEnabled} aria-label={micEnabled ? "Desativar microfone" : "Ativar microfone e chamar por Quitério"}
-                title={micEnabled ? "Desativar microfone" : "Ativar microfone"} className="h-11 w-11 shrink-0 rounded-full">
+                title={micEnabled ? "Desativar microfone" : "Ativar microfone e dizer: Quitério, sua pergunta"} className="h-11 w-11 shrink-0 rounded-full">
                 {micEnabled ? <Mic /> : <MicOff />}
               </Button>
               <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva para o Quitério…" aria-label="Mensagem"
