@@ -21,7 +21,11 @@ describe("conhecimento institucional do aplicativo", () => {
     expect(perguntar("Onde nasceu Maria Quitéria?")).toContain("Itapororocas");
   });
   it("atribui o desenvolvimento aos alunos informados", () => {
-    expect(perguntar("Quem desenvolveu o aplicativo?")).toContain("alunos do Educa Mais Bahia (Info CECMQ - TI)");
+    expect(SOBRE_PROJETO.autores).toBe("alunos do Educa Mais Bahia");
+    const resposta = perguntar("Quem desenvolveu o aplicativo?");
+    expect(resposta).toContain("desenvolvido em 2026 pelos alunos do Educa Mais Bahia no Colégio Estadual do Campo Maria Quitéria de tempo integral");
+    expect(resposta).not.toContain("Info CECMQ - TI");
+    expect(contextoSobreProjeto()).not.toContain("Info CECMQ - TI");
   });
   it("informa o ano de 2026 inclusive na continuação", () => {
     const resposta = respostaLocalQuiterio([
