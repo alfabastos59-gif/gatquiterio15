@@ -1,4 +1,5 @@
 # Quitério
+- [x] Ampliar perguntas gerais com pesquisa web, cotações e fontes; 33 testes aprovados e perguntas reais sobre dólar e fotossíntese verificadas no navegador.
 - [x] Corrigir falhas silenciosas do microfone; 18 testes aprovados e pergunta/resposta/retomada verificadas com reconhecimento simulado.
 - [ ] Confirmar captação no aparelho do usuário — depende da informação sobre navegador/aparelho e de teste com seu microfone real.
 - [x] Ensinar autoria, ano e propósito educacional do aplicativo; testar perguntas e continuação.

@@ -1,5 +1,7 @@
+import type { WebSource } from "./search";
+
 export type AssistantResult =
-  | { status: "ok"; reply: string }
+  | { status: "ok"; reply: string; sources?: WebSource[] }
   | { status: "error"; reply: string; code: string };
 
 /** Drop consecutive duplicate sentences without removing intentional words within a sentence. */

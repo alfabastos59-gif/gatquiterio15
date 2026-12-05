@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cleanReply, type AssistantResult } from "./assistant-response";
+import { assistantSearchPlan, webContext, webFallback, type WebResearch } from "./search";
 
 const Input = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) })).min(1).max(20),
@@ -35,6 +36,22 @@ export const conversarComQuiterio = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<AssistantResult> => {
     const ultima = data.messages[data.messages.length - 1]?.content ?? "";
 
+    let research: WebResearch | null = null;
+    if (assistantSearchPlan(data.messages).needed) {
+      try {
+        const { researchWeb } = await import("./web-search.server");
+        research = await researchWeb(assistantSearchPlan(data.messages).query, AbortSignal.timeout(18000));
+      } catch (error) {
+        console.error("[Quitério] Pesquisa indisponível", error);
+        research = { sources: [], notice: "Pesquisa indisponível.", checkedAt: new Date().toISOString(), status: "error" };
+      }
+    }
+    const fallback = async (): Promise<AssistantResult> => ({
+      status: "ok",
+      reply: cleanReply(research ? webFallback(research) : await responderComFallback(data.messages)),
+      sources: research?.sources ?? [],
+    });
+
     try {
       const { generateResponse } = await import("@lovable.dev/ai-gateway");
       const { contextoBiblioteca } = await import("./biblioteca");
@@ -54,7 +71,10 @@ Quando perguntarem quem desenvolveu o aplicativo, sobre o Educa Mais Bahia, o an
 ${contextoSobreProjeto()}
 
 CONTEXTO DO ACERVO:
-${contextoBiblioteca(ultima)}`;
+${contextoBiblioteca(ultima)}
+
+Além da biblioteca, você responde perguntas gerais, educativas e pesquisas na internet. A restrição de recomendar livros do acervo aplica-se somente a recomendações da biblioteca, não a assuntos gerais. Os conhecimentos institucionais e históricos acima têm prioridade para assuntos locais. Não afirme ter pesquisado quando não houver pesquisa externa.
+${webContext(research)}`;
 
       const res = await generateResponse({
         model: "openai/gpt-6-astra",
@@ -71,13 +91,13 @@ ${contextoBiblioteca(ultima)}`;
         }
       }
 
-      if (text.trim()) return { status: "ok", reply: cleanReply(text) };
+      if (text.trim()) return { status: "ok", reply: cleanReply(text), sources: research?.sources ?? [] };
       console.warn("[Quitério] O gateway de IA retornou uma resposta vazia; usando o fallback local.");
-      return { status: "ok", reply: cleanReply(await responderComFallback(data.messages)) };
+      return fallback();
     } catch (error) {
       const status = obterStatusHttp(error);
       const statusInfo = status === undefined ? "status HTTP desconhecido" : `HTTP ${status}`;
       console.error(`[Quitério] Falha ao processar a resposta de IA (${statusInfo}); usando fallback local.`, error);
-      return { status: "ok", reply: cleanReply(await responderComFallback(data.messages)) };
+      return fallback();
     }
   });

@@ -35,6 +35,7 @@ use the editor.
 - Stream Fish Audio by pointing the `<audio>` element at `GET /api/tts?text=` (latency "low", 64 kbps) and drive lip sync from the live `AnalyserNode` bands, not a pre-decoded clip; waiting for the whole clip added seconds before the cat spoke. Browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
 
 ## Assistant knowledge
+- Keep web-search planning and source DTOs browser-safe, and external fetches in a server-only helper using the Exa connector; preserve local school knowledge priority and never fabricate current facts when search fails.
 - Keep institutional project facts in a browser-safe structured module shared by AI context and local fallback; this preserves attribution and purpose even when AI is unavailable.
 - Keep Mission rules in a browser-safe structured knowledge module and include its generated context in every assistant request, so numeric rules are testable and follow-up questions retain the same source of truth.
 - Fall back to a deterministic local responder backed by the library catalog and Mission rules when the AI gateway fails, so visitors still get accurate book, loan, and Mission answers instead of generic error messages.

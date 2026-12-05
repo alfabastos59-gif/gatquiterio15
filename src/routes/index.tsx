@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { VoiceInputGuard, canUseBrowserFallback } from "@/lib/voice-guard";
 import { failedResponse } from "@/lib/assistant-response";
 import { microphoneError } from "@/lib/microphone-errors";
+import type { WebSource } from "@/lib/search";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -17,10 +18,10 @@ export const Route = createFileRoute("/")({
       { title: "Agente Quitério — Biblioteca CECMQ" },
       {
         name: "description",
-        content: "Converse por voz ou texto com o Quitério, o gatinho que recomenda livros da Biblioteca do Colégio Maria Quitéria.",
+        content: "Converse por voz ou texto com o Quitério sobre a Biblioteca CECMQ e pesquise assuntos na internet com fontes.",
       },
       { property: "og:title", content: "Agente Quitério — Biblioteca CECMQ" },
-      { property: "og:description", content: "Recomendações de livros, autores e dicas da biblioteca, com voz." },
+      { property: "og:description", content: "Livros, conhecimentos da escola e pesquisas na internet com fontes e voz." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Msg = { role: "user" | "assistant"; content: string; failedQuestion?: string };
+type Msg = { role: "user" | "assistant"; content: string; failedQuestion?: string; sources?: WebSource[] };
 const SAUDACAO = "Oi! Eu sou o Quitério, o gatinho da biblioteca. Quer uma dica de livro de aventura, ficção ou um clássico?";
 const STATUS: Record<QuiterioState, string> = {
   standby: "Descansando",
@@ -188,7 +189,7 @@ function Index() {
         if (!mountedRef.current) return;
         const answer: Msg = result.status === "error"
           ? { role: "assistant", content: result.reply, failedQuestion: q }
-          : { role: "assistant", content: result.reply };
+          : { role: "assistant", content: result.reply, sources: result.sources ?? [] };
         msgsRef.current = [...novo, answer];
         setMsgs(msgsRef.current);
         if (result.status === "error") setTexto(q);
@@ -396,6 +397,15 @@ function Index() {
                   {m.failedQuestion && <Button variant="ghost" size="icon" aria-label="Tentar pergunta novamente" title="Tentar novamente" disabled={busy} onClick={() => void enviar(m.failedQuestion ?? "")}><RotateCcw /></Button>}
                 </div>
               ))}
+              {msgs.at(-1)?.role === "assistant" && Boolean(msgs.at(-1)?.sources?.length) && (
+                <div aria-label="Fontes da pesquisa" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  {msgs.at(-1)?.sources?.map((source) => (
+                    <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="max-w-full break-words text-primary underline underline-offset-4">
+                      {source.provider}: {source.title}
+                    </a>
+                  ))}
+                </div>
+              )}
               {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void enviar(texto, "text"); }} className="flex min-w-0 gap-2 border-t p-3 sm:p-4">
