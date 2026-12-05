@@ -1,22 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { ECHO_COOLDOWN_MS, voiceQuestion } from "@/lib/voice-wake";
 
-describe("Quitério wake word", () => {
-  it("ignores questions without Quitério", () => {
-    expect(voiceQuestion("Tem aventura?", 0, 1000).question).toBeNull();
+describe("Direct microphone questions", () => {
+  it("accepts questions without saying Quitério", () => {
+    expect(voiceQuestion("Tem aventura?")).toBe("Tem aventura?");
   });
-  it("accepts the question after Quitério in the same phrase", () => {
-    expect(voiceQuestion("Quitério, tem aventura?", 0, 1000)).toEqual({ question: "tem aventura?", armedUntil: 0 });
+  it("accepts consecutive direct questions without a wake word", () => {
+    expect(voiceQuestion("Como funciona o empréstimo?")).toBe("Como funciona o empréstimo?");
+    expect(voiceQuestion("E quantos livros posso pegar?")).toBe("E quantos livros posso pegar?");
   });
-  it("accepts the next phrase after hearing Quitério alone, only once", () => {
-    const armed = voiceQuestion("Quitério", 0, 1000);
-    expect(armed.question).toBeNull();
-    const next = voiceQuestion("Tem aventura?", armed.armedUntil, 2000);
-    expect(next.question).toBe("Tem aventura?");
-    expect(voiceQuestion("Outra pergunta", next.armedUntil, 3000).question).toBeNull();
+  it("keeps addressing Quitério optional", () => {
+    expect(voiceQuestion("Quitério, tem aventura?")).toBe("tem aventura?");
   });
-  it("expires an abandoned wake word", () => {
-    expect(voiceQuestion("Tem aventura?", 9000, 10000).question).toBeNull();
+  it("does not submit empty speech or the name alone", () => {
+    expect(voiceQuestion("  ")).toBeNull();
+    expect(voiceQuestion("Quitério")).toBeNull();
+  });
+  it("preserves the name when it belongs to the question", () => {
+    expect(voiceQuestion("Como funciona a Missão Quitério?")).toBe("Como funciona a Missão Quitério?");
   });
   it("allows half a second for speaker echo to settle", () => {
     expect(ECHO_COOLDOWN_MS).toBe(500);

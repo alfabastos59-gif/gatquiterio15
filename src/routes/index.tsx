@@ -62,7 +62,6 @@ function Index() {
   const voiceGuard = useRef(new VoiceInputGuard());
   const mountedRef = useRef(true);
   const recRef = useRef<any>(null);
-  const armedUntilRef = useRef(0);
   const resumeMicRef = useRef<(() => void) | null>(null);
   const micTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -170,7 +169,6 @@ function Index() {
       if (!mutedRef.current) void prepararAudio().catch(() => {});
       busyRef.current = true;
       voiceGuard.current.startTurn();
-      armedUntilRef.current = 0;
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
       const recognition = recRef.current;
       recRef.current = null;
@@ -204,7 +202,6 @@ function Index() {
       } finally {
         voiceGuard.current.endTurn(Date.now());
         busyRef.current = false;
-        armedUntilRef.current = 0;
         if (mountedRef.current) {
           setState("standby");
           if (micEnabledRef.current) micTimerRef.current = setTimeout(() => resumeMicRef.current?.(), ECHO_COOLDOWN_MS);
@@ -244,12 +241,11 @@ function Index() {
             setParcial(text);
             continue;
           }
-          if (voiceGuard.current.isEcho(text, Date.now())) { armedUntilRef.current = 0; continue; }
-          const parsed = voiceQuestion(text, armedUntilRef.current, Date.now());
-          armedUntilRef.current = parsed.armedUntil;
+          if (voiceGuard.current.isEcho(text, Date.now())) continue;
+          const question = voiceQuestion(text);
           setParcial("");
-          if (parsed.question) {
-            void enviarRef.current(parsed.question, "voice");
+          if (question) {
+            void enviarRef.current(question, "voice");
             return;
           }
         }
@@ -274,7 +270,6 @@ function Index() {
         const message = microphoneError(e.error);
         if (message) {
           if (micTimerRef.current) clearTimeout(micTimerRef.current);
-          armedUntilRef.current = 0;
           micEnabledRef.current = false;
           setMicEnabled(false);
           setParcial("");
@@ -297,7 +292,6 @@ function Index() {
     const visibility = () => {
       if (document.hidden) {
         if (micTimerRef.current) clearTimeout(micTimerRef.current);
-        armedUntilRef.current = 0;
         const rec = recRef.current;
         recRef.current = null;
         rec?.abort();
@@ -341,7 +335,6 @@ function Index() {
       resumeMicRef.current?.();
     } else {
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
-      armedUntilRef.current = 0;
       setParcial("");
       const rec = recRef.current;
       recRef.current = null;
@@ -410,8 +403,8 @@ function Index() {
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void enviar(texto, "text"); }} className="flex min-w-0 gap-2 border-t p-3 sm:p-4">
               <Button variant="outline" size="icon" type="button" onClick={alternarMicrofone} disabled={!srSupported}
-                aria-pressed={micEnabled} aria-label={micEnabled ? "Desativar microfone" : "Ativar microfone e chamar por Quitério"}
-                title={micEnabled ? "Desativar microfone" : "Ativar microfone e dizer: Quitério, sua pergunta"} className="h-11 w-11 shrink-0 rounded-full">
+                aria-pressed={micEnabled} aria-label={micEnabled ? "Desativar microfone" : "Ativar microfone"}
+                title={micEnabled ? "Desativar microfone" : "Ativar microfone"} className="h-11 w-11 shrink-0 rounded-full">
                 {micEnabled ? <Mic /> : <MicOff />}
               </Button>
               <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva para o Quitério…" aria-label="Mensagem"

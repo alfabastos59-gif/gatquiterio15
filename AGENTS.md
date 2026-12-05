@@ -30,7 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Avatar media
-- Keep voice recognition started from a user tap on the mic button, wake-word gated once active, aborted during each response, and restarting only after the echo cooldown; this satisfies browser mic permission policies while preventing speaker feedback loops.
+- Keep voice recognition started from a user tap on the mic button, accepting direct final questions without a required wake word once active, aborted during each response, and restarting only after the echo cooldown; this satisfies browser mic permission policies while preventing speaker feedback loops.
 - Render the avatar from an RGB/alpha-packed video through a browser canvas, with a transparent poster fallback; this preserves transparency across mobile browsers without relying on alpha-video codec support.
 - Stream Fish Audio by pointing the `<audio>` element at `GET /api/tts?text=` (latency "low", 64 kbps) and drive lip sync from the live `AnalyserNode` bands, not a pre-decoded clip; waiting for the whole clip added seconds before the cat spoke. Browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
 

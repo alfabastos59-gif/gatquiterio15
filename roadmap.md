@@ -1,4 +1,5 @@
 # Quitério
+- [x] Aceitar perguntas diretas pelo microfone sem dizer Quitério; 19 testes aprovados e duas perguntas com resposta falada e retomada verificadas usando reconhecimento simulado.
 - [x] Ampliar perguntas gerais com pesquisa web, cotações e fontes; 33 testes aprovados e perguntas reais sobre dólar e fotossíntese verificadas no navegador.
 - [x] Corrigir falhas silenciosas do microfone; 18 testes aprovados e pergunta/resposta/retomada verificadas com reconhecimento simulado.
 - [ ] Confirmar captação no aparelho do usuário — depende da informação sobre navegador/aparelho e de teste com seu microfone real.
