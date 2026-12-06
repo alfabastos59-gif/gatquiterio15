@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { VoiceInputGuard, canUseBrowserFallback } from "@/lib/voice-guard";
 import { failedResponse } from "@/lib/assistant-response";
 import { microphoneError } from "@/lib/microphone-errors";
+import { VoiceTurn } from "@/lib/voice-turn";
 import type { WebSource } from "@/lib/search";
 
 export const Route = createFileRoute("/")({
@@ -62,6 +63,7 @@ function Index() {
   const voiceGuard = useRef(new VoiceInputGuard());
   const mountedRef = useRef(true);
   const recRef = useRef<any>(null);
+  const voiceTurnRef = useRef<VoiceTurn | null>(null);
   const resumeMicRef = useRef<(() => void) | null>(null);
   const micTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -170,6 +172,7 @@ function Index() {
       busyRef.current = true;
       voiceGuard.current.startTurn();
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
+      voiceTurnRef.current?.cancel();
       const recognition = recRef.current;
       recRef.current = null;
       recognition?.abort();
@@ -228,27 +231,29 @@ function Index() {
       }
       const rec = new SR();
       rec.lang = "pt-BR";
-      rec.continuous = true;
+      rec.continuous = false;
       rec.interimResults = true;
       recRef.current = rec;
+      const turn = new VoiceTurn((text) => {
+        if (disposed || !micEnabledRef.current || busyRef.current || recRef.current !== rec || !voiceGuard.current.canListen(Date.now())) return;
+        setParcial("");
+        if (voiceGuard.current.isEcho(text, Date.now())) return;
+        const question = voiceQuestion(text);
+        if (question) void enviarRef.current(question, "voice");
+      });
+      voiceTurnRef.current = turn;
       rec.onresult = (ev: any) => {
         if (disposed || !micEnabledRef.current || busyRef.current || recRef.current !== rec || !voiceGuard.current.canListen(Date.now())) return;
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          if (busyRef.current || recRef.current !== rec) return;
+        const parts: string[] = [];
+        let final = true;
+        for (let i = 0; i < ev.results.length; i++) {
           const result = ev.results[i];
-          const text: string = result[0].transcript;
-          if (!result.isFinal) {
-            setParcial(text);
-            continue;
-          }
-          if (voiceGuard.current.isEcho(text, Date.now())) continue;
-          const question = voiceQuestion(text);
-          setParcial("");
-          if (question) {
-            void enviarRef.current(question, "voice");
-            return;
-          }
+          parts.push(result[0]?.transcript ?? "");
+          if (!result.isFinal) final = false;
         }
+        const text = parts.join(" ").trim();
+        setParcial(text);
+        turn.update(text, final);
       };
       rec.onstart = () => {
         if (recRef.current === rec && !busyRef.current) {
@@ -257,6 +262,8 @@ function Index() {
         }
       };
       rec.onend = () => {
+        if (recRef.current !== rec) return;
+        turn.finish();
         if (recRef.current !== rec) return;
         recRef.current = null;
         setParcial("");
@@ -270,6 +277,7 @@ function Index() {
         const message = microphoneError(e.error);
         if (message) {
           if (micTimerRef.current) clearTimeout(micTimerRef.current);
+          turn.cancel();
           micEnabledRef.current = false;
           setMicEnabled(false);
           setParcial("");
@@ -282,6 +290,7 @@ function Index() {
       try {
         rec.start();
       } catch {
+        turn.cancel();
         micEnabledRef.current = false;
         setMicEnabled(false);
         recRef.current = null;
@@ -292,6 +301,8 @@ function Index() {
     const visibility = () => {
       if (document.hidden) {
         if (micTimerRef.current) clearTimeout(micTimerRef.current);
+        voiceTurnRef.current?.cancel();
+        setParcial("");
         const rec = recRef.current;
         recRef.current = null;
         rec?.abort();
@@ -302,6 +313,7 @@ function Index() {
     document.addEventListener("visibilitychange", visibility);
     return () => {
       disposed = true;
+      voiceTurnRef.current?.cancel();
       resumeMicRef.current = null;
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
       document.removeEventListener("visibilitychange", visibility);
@@ -315,6 +327,7 @@ function Index() {
     mountedRef.current = true;
     return () => {
     mountedRef.current = false;
+    voiceTurnRef.current?.cancel();
     if (micTimerRef.current) clearTimeout(micTimerRef.current);
     recRef.current?.stop();
     speechRequestRef.current?.abort();
@@ -335,6 +348,7 @@ function Index() {
       resumeMicRef.current?.();
     } else {
       if (micTimerRef.current) clearTimeout(micTimerRef.current);
+      voiceTurnRef.current?.cancel();
       setParcial("");
       const rec = recRef.current;
       recRef.current = null;
@@ -399,7 +413,7 @@ function Index() {
                   ))}
                 </div>
               )}
-              {parcial && <p className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
+              {parcial && <p role="status" aria-label="Pergunta por voz" className="text-right text-sm italic text-muted-foreground">{parcial}…</p>}
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void enviar(texto, "text"); }} className="flex min-w-0 gap-2 border-t p-3 sm:p-4">
               <Button variant="outline" size="icon" type="button" onClick={alternarMicrofone} disabled={!srSupported}

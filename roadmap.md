@@ -1,4 +1,5 @@
 # Quitério
+- [x] Ajustar captura por turno com envio após pausa e retenção da fala provisória; 26 testes aprovados e duas perguntas com áudio real e retomada verificadas usando reconhecimento simulado.
 - [x] Aceitar perguntas diretas pelo microfone sem dizer Quitério; 19 testes aprovados e duas perguntas com resposta falada e retomada verificadas usando reconhecimento simulado.
 - [x] Ampliar perguntas gerais com pesquisa web, cotações e fontes; 33 testes aprovados e perguntas reais sobre dólar e fotossíntese verificadas no navegador.
 - [x] Corrigir falhas silenciosas do microfone; 18 testes aprovados e pergunta/resposta/retomada verificadas com reconhecimento simulado.
