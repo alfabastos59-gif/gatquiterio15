@@ -1,3 +1,5 @@
+import { respostaConversaDireta } from "./conversa-direta";
+
 export type WebSource = {
   title: string;
   url: string;
@@ -35,7 +37,7 @@ export function searchPlan(text: string) {
     .slice(0, 300);
 
   return {
-    needed: explicit || current || encyclopedia,
+    needed: explicit || current,
     wikipedia: encyclopedia && !current,
     current,
     query,
@@ -52,8 +54,8 @@ export function assistantSearchPlan(messages: { role: "user" | "assistant"; cont
   const subject = followup ? `${previous} ${last}` : last;
   const local = /maria quit[eé]ria|miss[aã]o quit[eé]rio|educa mais bahia|cecmq|(?:nosso|nossa|este|esta|esse|essa|do|da) (?:col[eé]gio|escola|biblioteca|aplicativo)|o aplicativo[?!.,\s]*$|acervo|empr[eé]stimo|devolu[cç][aã]o|recomende.*livro|indi(?:ca|que).*livro/i.test(subject);
   const plan = searchPlan(subject);
-  const greeting = /^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]|tchau)[!.,\s]*$/i.test(last);
-  return { ...plan, needed: !local && !greeting && Boolean(last.trim()), local };
+  const social = respostaConversaDireta(last) !== undefined;
+  return { ...plan, needed: plan.needed && !local && !social && Boolean(last.trim()), local };
 }
 
 export function webContext(research: WebResearch | null) {
@@ -64,7 +66,7 @@ Fontes: ${JSON.stringify(research.sources)}`;
 }
 
 export function webFallback(research: WebResearch) {
-  const source = research.sources.find((s) => s.snippet.trim());
-  if (!source) return "Não consegui confirmar essa informação na internet agora. Tente novamente em instantes.";
-  return `Não consegui resumir a pesquisa agora. Segundo ${source.provider}: ${source.snippet.slice(0, 500)}`;
+  return research.status === "found"
+    ? "Encontrei fontes, mas não consegui preparar uma resposta confiável agora. Prefiro não ler trechos que possam fugir da sua pergunta."
+    : "Não consegui confirmar essa informação na internet agora. Tente novamente em instantes.";
 }

@@ -5,8 +5,24 @@ import { parseDuckDuckGo, researchWeb } from "../lib/web-search.server";
 
 afterEach(() => vi.unstubAllGlobals());
 describe("Pesquisa ampliada do Quitério", () => {
-  it("pesquisa assuntos gerais fora da biblioteca", () => {
-    expect(assistantSearchPlan([{ role: "user", content: "Explique a fotossíntese" }]).needed).toBe(true);
+  it("só pesquisa pedidos externos ou fatos atuais", () => {
+    expect(assistantSearchPlan([{ role: "user", content: "Explique a fotossíntese" }]).needed).toBe(false);
+    expect(assistantSearchPlan([{ role: "user", content: "Pesquise sobre fotossíntese" }]).needed).toBe(true);
+    expect(assistantSearchPlan([{ role: "user", content: "Qual a cotação do dólar hoje?" }]).needed).toBe(true);
+    expect(assistantSearchPlan([{ role: "user", content: "Notícias de hoje" }]).needed).toBe(true);
+  });
+  it("não pesquisa saudações com o nome reconhecido errado", () => {
+    for (const content of ["Quitério", "Boa noite Quitéria", "Olá, Quitério!", "Tudo bem?", "Quem é você?"]) {
+      expect(assistantSearchPlan([{ role: "user", content }]).needed).toBe(false);
+    }
+  });
+  it("não lê artigos brutos quando a IA falha", () => {
+    const result = webFallback({ status: "found", notice: "", checkedAt: "2026-12-06", sources: [
+      { title: "Restaurante Quitéria", url: "https://example.org", snippet: "Linguine do Mar, polvo, caviar", provider: "Exa" },
+    ] });
+    expect(result).not.toContain("Linguine");
+    expect(result).not.toContain("caviar");
+    expect(result.length).toBeLessThan(200);
   });
   it("preserva conhecimento local da escola e Maria Quitéria", () => {
     for (const content of ["Quem criou o aplicativo?", "Quem foi Maria Quitéria?", "Como funciona o empréstimo?", "Missão Quitério", "Me indica um livro"]) {

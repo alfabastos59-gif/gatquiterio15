@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { respostaLocalQuiterio } from "@/lib/resposta-local";
 
 describe("resposta local do Quitério", () => {
+  it("não desvia perguntas gerais para sugestões de livros", () => {
+    const reply = respostaLocalQuiterio([{ role: "user", content: "Explique a fotossíntese" }]);
+    expect(reply).not.toMatch(/recomendo|acervo|Separei/);
+    expect(reply).toContain("com segurança");
+  });
   it("recomenda livros de aventura do acervo sem cair em erro", () => {
     const r = respostaLocalQuiterio([{ role: "user", content: "Me indica um livro de aventura" }]);
     expect(r).not.toContain("novelo");

@@ -36,6 +36,7 @@ use the editor.
 
 ## Assistant knowledge
 - Keep web-search planning and source DTOs browser-safe, and external fetches in a server-only helper using the Exa connector; preserve local school knowledge priority and never fabricate current facts when search fails.
+- Resolve social greetings locally before inference; search only explicit external requests or current facts, never read raw search snippets on inference failure, and bound generated speech through the browser-safe conversation helper to avoid unrelated monologues.
 - Keep institutional project facts in a browser-safe structured module shared by AI context and local fallback; this preserves attribution and purpose even when AI is unavailable.
 - Keep Mission rules in a browser-safe structured knowledge module and include its generated context in every assistant request, so numeric rules are testable and follow-up questions retain the same source of truth.
 - Fall back to a deterministic local responder backed by the library catalog and Mission rules when the AI gateway fails, so visitors still get accurate book, loan, and Mission answers instead of generic error messages.

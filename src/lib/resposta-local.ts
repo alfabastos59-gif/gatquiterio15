@@ -2,6 +2,7 @@ import { amostraDisponivel, buscarAutores, buscarLivros, norm, REGRAS_EMPRESTIMO
 import { MISSAO_QUITERIO } from "./missao-quiterio";
 import { respostaMariaQuiteria } from "./maria-quiteria";
 import { respostaSobreProjeto } from "./sobre-projeto";
+import { respostaConversaDireta } from "./conversa-direta";
 
 export type MensagemConversa = { role: "user" | "assistant"; content: string };
 
@@ -79,6 +80,8 @@ function formatarLivro(l: { titulo: string; autor: string | null; quantidade_dis
 export function respostaLocalQuiterio(messages: MensagemConversa[]): string {
   const ultima = messages[messages.length - 1]?.content ?? "";
   const q = norm(ultima);
+  const social = respostaConversaDireta(ultima);
+  if (social) return social;
   const anteriorAssistente = norm(
     [...messages]
       .slice(0, -1)
@@ -94,6 +97,10 @@ export function respostaLocalQuiterio(messages: MensagemConversa[]): string {
 
   if (/(emprest|devolv|devoluc|prazo|renov|multa|atras|quantos livros)/.test(q)) {
     return REGRAS_EMPRESTIMO;
+  }
+
+  if (!/\b(livro\w*|acervo|biblioteca|autor\w*|aventura|ficcao|classico\w*|romance\w*|literatura)\b/.test(q)) {
+    return "Não consegui responder a essa pergunta com segurança agora. Pode reformular?";
   }
 
   const querDisponivel = q.includes("disponivel") || q.includes("disponiveis");
