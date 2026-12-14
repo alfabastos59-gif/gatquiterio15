@@ -35,6 +35,7 @@ use the editor.
 - Stream Fish Audio by pointing the `<audio>` element at `GET /api/tts?text=` (latency "low", 64 kbps) and drive lip sync from the live `AnalyserNode` bands, not a pre-decoded clip; waiting for the whole clip added seconds before the cat spoke. Browser speech uses its playback callbacks and an approximate cadence because it exposes no audio samples.
 
 ## Assistant knowledge
+- Import library backups through an explicit public-field allowlist into the shared catalog, excluding student, individual-loan, administrator and audit records; include the backup timestamp in assistant context because availability is a snapshot, not a live connection.
 - Keep web-search planning and source DTOs browser-safe, and external fetches in a server-only helper using the Exa connector; preserve local school knowledge priority and never fabricate current facts when search fails.
 - Resolve social greetings locally before inference; search only explicit external requests or current facts, never read raw search snippets on inference failure, and bound generated speech through the browser-safe conversation helper to avoid unrelated monologues.
 - Keep institutional project facts in a browser-safe structured module shared by AI context and local fallback; this preserves attribution and purpose even when AI is unavailable.

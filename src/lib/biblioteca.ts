@@ -6,7 +6,10 @@ interface Livro {
   quantidade: number | null; quantidade_disponivel: number | null;
 }
 interface Autor { nome: string; papel: string | null; periodo: string | null; categoria: string | null; frases: string[] }
-const db = data as unknown as { instituicao: string; livros: Livro[]; autores: Autor[] };
+const db = data as unknown as { instituicao: string; gerado_em: string; livros: Livro[]; autores: Autor[] };
+
+/** Data do backup público; a disponibilidade não é uma consulta em tempo real. */
+export const CATALOGO_ATUALIZADO_EM = db.gerado_em;
 
 /** Regras de empréstimo informadas ao Quitério. Ajuste aqui quando a biblioteca definir. */
 export const REGRAS_EMPRESTIMO =
@@ -74,6 +77,7 @@ export function contextoBiblioteca(pergunta: string) {
   const lista = (livros.length ? livros : amostraDisponivel()).map(resumo).join("\n");
   const aut = autores.map((a) => `- ${a.nome}: ${a.papel ?? ""} ${a.periodo ? `(${a.periodo})` : ""}${a.frases[0] ? ` — frase: "${a.frases[0]}"` : ""}`).join("\n");
   return `Biblioteca do ${db.instituicao}. Acervo: ${db.livros.length} títulos. Categorias: ${Object.entries(cats).map(([k, v]) => `${k} (${v})`).join(", ")}.
+Fonte: backup gerado em ${CATALOGO_ATUALIZADO_EM}. A disponibilidade é a registrada nesse backup, não uma consulta em tempo real; não afirme que verificou empréstimos atuais. Quando perguntarem pela disponibilidade atual, informe a data do backup e oriente confirmar com a biblioteca.
 ${livros.length ? "Livros do acervo relacionados à pergunta" : "Sugestões disponíveis do acervo (nenhum resultado direto)"}:
 ${lista}
 ${aut ? `Autores cadastrados:\n${aut}` : ""}
