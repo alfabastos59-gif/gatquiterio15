@@ -3,6 +3,13 @@ import catalogo from "@/data/biblioteca.json";
 import { buscarAutores, buscarLivros, CATALOGO_ATUALIZADO_EM, contextoBiblioteca } from "@/lib/biblioteca";
 
 describe("acervo público importado da biblioteca", () => {
+  it("consulta Fernando e Isaura com título e autor corrigidos", () => {
+    const livro = buscarLivros("Fernando e Isaura")[0];
+    expect(livro?.titulo).toBe("A história do amor de Fernando e Isaura");
+    expect(livro?.autor).toBe("Ariano Suassuna");
+    expect(contextoBiblioteca("Fernando e Isaura")).toContain("Ariano Suassuna");
+  });
+
   it("preserva os 172 livros do backup", () => {
     expect(catalogo.livros).toHaveLength(172);
     expect(new Set(catalogo.livros.map((livro) => livro.id)).size).toBe(172);
