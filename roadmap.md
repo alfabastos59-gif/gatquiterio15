@@ -1,4 +1,5 @@
 # Quitério
+- [x] Acrescentar um conselho curto de cuidado com a escola em cada resposta; 120 testes aprovados, duas respostas com conselhos diferentes verificadas na tela e conselho enviado à voz.
 - [x] Atualizar o acervo com o backup enviado, excluir dados pessoais e verificar consultas com disponibilidade registrada no backup; 21 testes aprovados e consulta real de livro conferida na tela.
 - [x] Corrigir saudações com o nome, pesquisa indevida e leitura de artigos na contingência; 41 testes aprovados e saudação/ empréstimo com áudio real verificados no navegador.
 - [x] Ajustar captura por turno com envio após pausa e retenção da fala provisória; 26 testes aprovados e duas perguntas com áudio real e retomada verificadas usando reconhecimento simulado.

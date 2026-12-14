@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cleanReply, type AssistantResult } from "./assistant-response";
 import { respostaConversaDireta, respostaCurta } from "./conversa-direta";
 import { assistantSearchPlan, webContext, webFallback, type WebResearch } from "./search";
+import { respostaComConselho } from "./conselhos-escola";
 
 const Input = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) })).min(1).max(20),
@@ -36,8 +37,10 @@ export const conversarComQuiterio = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => Input.parse(d))
   .handler(async ({ data }): Promise<AssistantResult> => {
     const ultima = data.messages[data.messages.length - 1]?.content ?? "";
+    const anterior = [...data.messages].reverse().find((message) => message.role === "assistant")?.content ?? "";
+    const finalizar = (reply: string) => respostaComConselho(reply, anterior);
     const social = respostaConversaDireta(ultima);
-    if (social) return { status: "ok", reply: social, sources: [] };
+    if (social) return { status: "ok", reply: finalizar(social), sources: [] };
 
     let research: WebResearch | null = null;
     if (assistantSearchPlan(data.messages).needed) {
@@ -51,7 +54,7 @@ export const conversarComQuiterio = createServerFn({ method: "POST" })
     }
     const fallback = async (): Promise<AssistantResult> => ({
       status: "ok",
-      reply: cleanReply(research ? webFallback(research) : await responderComFallback(data.messages)),
+      reply: finalizar(cleanReply(research ? webFallback(research) : await responderComFallback(data.messages))),
       sources: research?.sources ?? [],
     });
 
@@ -94,7 +97,7 @@ ${webContext(research)}`;
         }
       }
 
-      if (text.trim()) return { status: "ok", reply: respostaCurta(cleanReply(text)), sources: research?.sources ?? [] };
+      if (text.trim()) return { status: "ok", reply: finalizar(respostaCurta(cleanReply(text))), sources: research?.sources ?? [] };
       console.warn("[Quitério] O gateway de IA retornou uma resposta vazia; usando o fallback local.");
       return fallback();
     } catch (error) {
