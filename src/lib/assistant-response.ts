@@ -27,6 +27,12 @@ export function failedResponse(code: string): AssistantResult {
       ? "O serviço de respostas está sem créditos. A equipe responsável precisa verificar isso."
       : ["configuration_error", "authentication_error", "permission_denied"].includes(code)
         ? "O serviço de respostas está indisponível. A equipe responsável precisa verificar o acesso."
-        : "Não consegui acessar o serviço de respostas agora. Sua pergunta foi mantida para você tentar novamente.";
+        : code === "timeout" || code === "cancelled"
+          ? "A resposta demorou demais e eu parei de esperar. Sua pergunta foi mantida: toque em tentar novamente."
+          : code === "refusal"
+            ? "Não posso responder a essa pergunta desse jeito. Tente reformular de outra forma."
+            : code === "request_rejected"
+              ? "Não consegui entender essa pergunta. Tente escrever de um jeito mais simples ou mais curto."
+              : "Não consegui acessar o serviço de respostas agora. Sua pergunta foi mantida para você tentar novamente.";
   return { status: "error", reply, code };
 }

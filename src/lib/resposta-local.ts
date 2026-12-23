@@ -77,6 +77,16 @@ function formatarLivro(l: { titulo: string; autor: string | null; quantidade_dis
   return `${l.titulo}, de ${l.autor || "autor não informado"}, que ${disp}`;
 }
 
+/**
+ * Resposta local apenas quando o tema é conhecimento da casa (biblioteca,
+ * Missão Quitério, Maria Quitéria, projeto). Para pergunta geral devolve
+ * undefined, para o chamador mostrar o erro real em vez de disfarçá-lo.
+ */
+export function respostaLocalTematica(messages: MensagemConversa[]): string | undefined {
+  const reply = respostaLocalQuiterio(messages);
+  return reply.startsWith("Não consegui responder a essa pergunta com segurança") ? undefined : reply;
+}
+
 export function respostaLocalQuiterio(messages: MensagemConversa[]): string {
   const ultima = messages[messages.length - 1]?.content ?? "";
   const q = norm(ultima);

@@ -18,10 +18,10 @@ describe("conselho ao aluno em cada resposta", () => {
     }
   });
 
-  it("inclui o conselho tanto em saudação quanto na resposta local de reserva", () => {
+  it("não inclui conselho em saudação, mas inclui na resposta local de reserva", () => {
     const social = respostaConversaDireta("Boa noite Quitério") ?? "";
     const local = respostaLocalQuiterio([{ role: "user", content: "Como funciona o empréstimo?" }]);
-    expect(respostaComConselho(social)).toContain(CONSELHOS_ESCOLA[0]);
+    expect(respostaComConselho(social, "", { incluirConselho: false })).not.toContain("Conselho:");
     expect(respostaComConselho(local)).toContain("14 dias corridos");
     expect(respostaComConselho(local)).toContain(CONSELHOS_ESCOLA[0]);
   });
@@ -33,7 +33,7 @@ describe("conselho ao aluno em cada resposta", () => {
 
   it("limita a informação longa sem cortar o conselho final", () => {
     const resposta = respostaComConselho("Uma explicação longa com muitas palavras ".repeat(30));
-    expect(resposta.length).toBeLessThanOrEqual(450 + 1 + CONSELHOS_ESCOLA[0].length);
+    expect(resposta.length).toBeLessThanOrEqual(700 + 1 + CONSELHOS_ESCOLA[0].length);
     expect(resposta.endsWith(CONSELHOS_ESCOLA[0])).toBe(true);
   });
 });

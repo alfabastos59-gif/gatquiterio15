@@ -9,12 +9,22 @@ export const CONSELHOS_ESCOLA = [
   "Conselho: cuide da higiene dos banheiros e mantenha pátios, refeitório e corredores livres de sujeira.",
 ] as const;
 
-export function respostaComConselho(text: string, respostaAnterior = ""): string {
+/** Remove conselhos já anexados (ex.: do histórico enviado ao modelo, para não ecoarem). */
+export function removerConselhos(text: string): string {
+  return CONSELHOS_ESCOLA.reduce((reply, item) => reply.replaceAll(item, ""), text).replace(/\s+/g, " ").trim();
+}
+
+export function respostaComConselho(
+  text: string,
+  respostaAnterior = "",
+  opcoes: { incluirConselho?: boolean } = {},
+): string {
   const anterior = CONSELHOS_ESCOLA.findIndex((conselho) => respostaAnterior.includes(conselho));
   const conselho = CONSELHOS_ESCOLA[(anterior + 1) % CONSELHOS_ESCOLA.length] ?? CONSELHOS_ESCOLA[0];
   // Reapplying the finalizer must not accumulate reminders or truncate the new one.
-  const semConselhos = CONSELHOS_ESCOLA.reduce((reply, item) => reply.replaceAll(item, ""), text);
-  const resposta = respostaCurta(cleanReply(semConselhos));
+  const resposta = respostaCurta(cleanReply(removerConselhos(text)));
   const pontuada = resposta && !/[.!?…]$/.test(resposta) ? `${resposta}.` : resposta;
+  // Saudações e respostas sociais não levam conselho escolar.
+  if (opcoes.incluirConselho === false) return pontuada;
   return `${pontuada} ${conselho}`.trim();
 }

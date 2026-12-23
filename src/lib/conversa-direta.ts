@@ -16,11 +16,26 @@ export function respostaConversaDireta(text: string): string | undefined {
   return undefined;
 }
 
-/** Bound generated speech to three sentences and 450 characters, without partial words. */
-export function respostaCurta(text: string): string {
-  const sentences = text.trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
-  const reply = sentences.slice(0, 3).join(" ").replace(/\s+/g, " ").trim();
-  if (reply.length <= 450) return reply;
-  const end = reply.slice(0, 447).lastIndexOf(" ");
-  return `${reply.slice(0, end > 0 ? end : 447).replace(/[,:;.!?]+$/, "")}…`;
+/**
+ * Bound generated speech for voice playback. Prefer cutting at a sentence
+ * boundary so the answer never stops mid-thought; only a single very long
+ * sentence is shortened, at a clause/word boundary.
+ */
+export function respostaCurta(text: string, maxSentences = 4, maxChars = 700): string {
+  const sentences = (text.trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
+    .map((s) => s.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const kept: string[] = [];
+  for (const sentence of sentences.slice(0, maxSentences)) {
+    const candidate = [...kept, sentence].join(" ");
+    if (candidate.length > maxChars && kept.length > 0) break;
+    kept.push(sentence);
+    if (candidate.length > maxChars) break;
+  }
+  const reply = kept.join(" ");
+  if (reply.length <= maxChars) return reply;
+  const slice = reply.slice(0, maxChars - 1);
+  const clause = Math.max(slice.lastIndexOf(", "), slice.lastIndexOf("; "), slice.lastIndexOf(" — "));
+  const end = clause > maxChars / 2 ? clause : slice.lastIndexOf(" ");
+  return `${slice.slice(0, end > 0 ? end : maxChars - 1).replace(/[,:;.!?]+$/, "")}…`;
 }
