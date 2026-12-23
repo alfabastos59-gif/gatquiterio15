@@ -21,11 +21,13 @@ export function cleanReply(text: string) {
 }
 
 export function failedResponse(code: string): AssistantResult {
-  const reply = code === "rate_limited"
-    ? "O serviço de respostas está ocupado. Aguarde um pouco antes de tentar novamente."
-    : code === "payment_required"
-      ? "O serviço de respostas está sem créditos. A equipe responsável precisa verificar isso."
-      : ["configuration_error", "authentication_error", "permission_denied"].includes(code)
+  const reply = code === "quota_exceeded"
+    ? "O limite gratuito de respostas foi atingido por agora. Tente mais tarde — perguntas da biblioteca e da Missão Quitério continuam funcionando."
+    : code === "rate_limited"
+      ? "O serviço de respostas está ocupado. Aguarde um pouco antes de tentar novamente."
+      : code === "payment_required"
+        ? "O serviço de respostas está sem créditos. A equipe responsável precisa verificar isso."
+        : ["configuration_error", "authentication_error", "permission_denied"].includes(code)
         ? "O serviço de respostas está indisponível. A equipe responsável precisa verificar o acesso."
         : code === "timeout" || code === "cancelled"
           ? "A resposta demorou demais e eu parei de esperar. Sua pergunta foi mantida: toque em tentar novamente."

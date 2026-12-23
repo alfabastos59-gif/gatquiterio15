@@ -4,7 +4,17 @@ import { cleanReply, type AssistantResult } from "./assistant-response";
 import { respostaConversaDireta, respostaCurta } from "./conversa-direta";
 import { assistantSearchPlan, webContext, type WebResearch } from "./search";
 import { respostaComConselho } from "./conselhos-escola";
-import { responderViaGateway, type GerarResposta } from "./quiterio-gateway";
+import {
+  criarGerarGemini,
+  criarLimitadorUso,
+  responderViaGateway,
+  selecionarProvedor,
+  type GerarResposta,
+} from "./quiterio-gateway";
+
+// Protege a cota gratuita: no máximo 12 chamadas de IA por minuto nesta
+// instância do servidor (o teto gratuito do Gemini é por minuto e por dia).
+const limitadorCotaGratuita = criarLimitadorUso(12, 60_000);
 import {
   classificarTema,
   montarInstrucoes,
@@ -74,15 +84,27 @@ export const conversarComQuiterio = createServerFn({ method: "POST" })
       contextos.projeto = contextoSobreProjeto();
     }
 
-    const { generateResponse } = await import("@lovable.dev/ai-gateway");
+    // Chave própria gratuita (GEMINI_API_KEY nos segredos do servidor) tem
+    // prioridade; sem ela, o gateway Lovable continua como reserva.
+    const provedor = selecionarProvedor({
+      GEMINI_API_KEY: process.env["GEMINI_API_KEY"],
+      QUITERIO_AI_MODEL: process.env["QUITERIO_AI_MODEL"],
+    });
+    const gerar: GerarResposta =
+      provedor.tipo === "gemini"
+        ? criarGerarGemini(provedor.chave)
+        : ((await import("@lovable.dev/ai-gateway")).generateResponse as unknown as GerarResposta);
     return responderViaGateway({
-      gerar: generateResponse as unknown as GerarResposta,
+      gerar,
       messages: data.messages,
       instructions: montarInstrucoes(tema, contextos),
       sources: research?.sources ?? [],
       respostaAnterior: anterior,
-      // Modelo barato por padrão; trocável pela variável QUITERIO_AI_MODEL.
-      modelo: process.env["QUITERIO_AI_MODEL"],
+      modelo: provedor.modelo,
+      antesDeChamar:
+        provedor.tipo === "gemini"
+          ? () => (limitadorCotaGratuita.tentar() ? undefined : "rate_limited")
+          : undefined,
       fallbackLocal: async () => {
         const { respostaLocalTematica } = await import("./resposta-local");
         return respostaLocalTematica(data.messages);

@@ -21,6 +21,16 @@ export const MAX_TOKENS_RESPOSTA = 450;
  * ambiente QUITERIO_AI_MODEL no servidor.
  */
 export const MODELO_PADRAO = "openai/gpt-6-luna";
+/**
+ * Chave própria gratuita (Google Gemini via AI Studio): se GEMINI_API_KEY
+ * estiver definida nos segredos do servidor, as respostas usam o Gemini
+ * (modelo leve com camada gratuita) em vez do gateway Lovable. Sem a chave,
+ * nada muda: o gateway Lovable continua como reserva. A chave nunca vai ao
+ * navegador — ela só é lida no servidor (quiterio.functions.ts).
+ */
+export const MODELO_GEMINI_PADRAO = "gemini-3.5-flash-lite";
+export const ENDPOINT_GEMINI =
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
 const CODIGOS_CONHECIDOS = new Set([
   "configuration_error",
@@ -28,6 +38,7 @@ const CODIGOS_CONHECIDOS = new Set([
   "authentication_error",
   "permission_denied",
   "payment_required",
+  "quota_exceeded",
   "rate_limited",
   "operation_failed",
   "network_error",
@@ -153,6 +164,85 @@ export type GerarResposta = (
   options: { signal: AbortSignal; maxRetries: number },
 ) => Promise<unknown>;
 
+export type ProvedorIA =
+  | { tipo: "gemini"; chave: string; modelo: string }
+  | { tipo: "lovable"; modelo: string };
+
+/**
+ * Decide o provedor a partir das variáveis do servidor: com GEMINI_API_KEY,
+ * usa a chave própria gratuita; sem ela, mantém o gateway Lovable.
+ * QUITERIO_AI_MODEL troca o modelo do provedor ativo (sem novo deploy).
+ */
+export function selecionarProvedor(env: {
+  GEMINI_API_KEY?: string | undefined;
+  QUITERIO_AI_MODEL?: string | undefined;
+}): ProvedorIA {
+  const modelo = env.QUITERIO_AI_MODEL?.trim() || undefined;
+  const chave = env.GEMINI_API_KEY?.trim();
+  if (chave) return { tipo: "gemini", chave, modelo: modelo ?? MODELO_GEMINI_PADRAO };
+  return { tipo: "lovable", modelo: modelo ?? MODELO_PADRAO };
+}
+
+/**
+ * Gera a resposta chamando o Gemini pelo endpoint compatível com OpenAI.
+ * A chave vai só no cabeçalho Authorization, no servidor. Erros viram
+ * exceção com status/código para a classificação honesta já existente:
+ * 429 = cota gratuita estourada (quota_exceeded), 401/403 = chave inválida.
+ */
+export function criarGerarGemini(
+  chave: string,
+  fetchImpl: typeof fetch = fetch,
+): GerarResposta {
+  return async (payload, options) => {
+    const resposta = await fetchImpl(ENDPOINT_GEMINI, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${chave}`,
+      },
+      body: JSON.stringify({
+        model: payload.model,
+        messages: [
+          ...(payload.instructions
+            ? [{ role: "system", content: payload.instructions }]
+            : []),
+          ...payload.input,
+        ],
+        max_tokens: payload.max_output_tokens,
+      }),
+      signal: options.signal,
+    });
+    if (!resposta.ok) {
+      const erro = new Error(`Gemini respondeu ${resposta.status}.`) as Error & {
+        status: number;
+        code?: string;
+      };
+      erro.status = resposta.status;
+      if (resposta.status === 429) erro.code = "quota_exceeded";
+      throw erro;
+    }
+    return resposta.json();
+  };
+}
+
+/**
+ * Limitador simples em memória (janela deslizante) para a escola não drenar
+ * a cota gratuita de uma vez nem estourar o teto por minuto do provedor.
+ * Vale por instância do servidor; sem banco, sem identificar alunos.
+ */
+export function criarLimitadorUso(maxPorJanela = 12, janelaMs = 60_000) {
+  const marcas: number[] = [];
+  return {
+    /** true se pode chamar agora (e registra a chamada); false se estourou. */
+    tentar(agora = Date.now()): boolean {
+      while (marcas.length && agora - marcas[0]! >= janelaMs) marcas.shift();
+      if (marcas.length >= maxPorJanela) return false;
+      marcas.push(agora);
+      return true;
+    },
+  };
+}
+
 /** Chama o gateway com timeout rígido: mesmo se ele ignorar o sinal, a interface é liberada. */
 export async function chamarGateway(
   gerar: GerarResposta,
@@ -190,6 +280,11 @@ export interface OpcoesRespostaGateway {
   timeoutMs?: number;
   /** Modelo do gateway; padrão MODELO_PADRAO (o mais barato). */
   modelo?: string | undefined;
+  /**
+   * Guarda antes da chamada (ex.: limitador de uso da cota gratuita).
+   * Retornar um código de erro pula a chamada e cai no fallback/erro honesto.
+   */
+  antesDeChamar?: (() => string | undefined) | undefined;
 }
 
 /**
@@ -219,6 +314,9 @@ export async function responderViaGateway(opcoes: OpcoesRespostaGateway): Promis
     }
     return failedResponse(codigo);
   };
+
+  const bloqueio = opcoes.antesDeChamar?.();
+  if (bloqueio) return tentarFallback(bloqueio);
 
   try {
     const res = await chamarGateway(
