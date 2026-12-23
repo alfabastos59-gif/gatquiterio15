@@ -7,8 +7,20 @@ export type MensagemGateway = { role: "user" | "assistant"; content: string };
 
 /** Limite seguro enviado ao modelo por mensagem; acima disso o texto é truncado, não rejeitado. */
 export const LIMITE_CARACTERES_MENSAGEM = 4000;
+/** Mensagens antigas do histórico são resumidas por truncamento: só o contexto importa. */
+export const LIMITE_CARACTERES_HISTORICO = 700;
+export const MENSAGENS_HISTORICO = 6;
 export const TIMEOUT_GATEWAY_MS = 35000;
-export const MAX_TOKENS_RESPOSTA = 1200;
+/** A resposta exibida/falada tem no máximo ~700 caracteres; 450 tokens sobram sem cortar. */
+export const MAX_TOKENS_RESPOSTA = 450;
+/**
+ * Modelo padrão: GPT-6 Luna, o chat mais barato do gateway Lovable segundo a
+ * documentação oficial ("least expensive chat model, for simple or
+ * high-volume tasks"), suficiente para respostas escolares curtas. O Astra
+ * anterior é premium. Pode ser trocado sem novo deploy pela variável de
+ * ambiente QUITERIO_AI_MODEL no servidor.
+ */
+export const MODELO_PADRAO = "openai/gpt-6-luna";
 
 const CODIGOS_CONHECIDOS = new Set([
   "configuration_error",
@@ -35,12 +47,15 @@ export function normalizarMensagens(messages: MensagemGateway[]): {
   truncada: boolean;
 } {
   let truncada = false;
-  const normalizadas = messages.slice(-12).map((m) => {
+  const recentes = messages.slice(-MENSAGENS_HISTORICO);
+  const normalizadas = recentes.map((m, i) => {
     const semConselho = m.role === "assistant" ? removerConselhos(m.content) : m.content;
-    if (semConselho.length <= LIMITE_CARACTERES_MENSAGEM)
-      return { role: m.role, content: semConselho };
-    truncada = true;
-    return { role: m.role, content: `${semConselho.slice(0, LIMITE_CARACTERES_MENSAGEM)}…` };
+    // Só a última pergunta vai inteira; o histórico antigo vai truncado.
+    const limite =
+      i === recentes.length - 1 ? LIMITE_CARACTERES_MENSAGEM : LIMITE_CARACTERES_HISTORICO;
+    if (semConselho.length <= limite) return { role: m.role, content: semConselho };
+    if (i === recentes.length - 1) truncada = true;
+    return { role: m.role, content: `${semConselho.slice(0, limite)}…` };
   });
   return { messages: normalizadas, truncada };
 }
@@ -173,6 +188,8 @@ export interface OpcoesRespostaGateway {
   /** Resposta local temática (biblioteca/Missão/conhecimento local) ou undefined. */
   fallbackLocal: () => Promise<string | undefined>;
   timeoutMs?: number;
+  /** Modelo do gateway; padrão MODELO_PADRAO (o mais barato). */
+  modelo?: string | undefined;
 }
 
 /**
@@ -207,7 +224,7 @@ export async function responderViaGateway(opcoes: OpcoesRespostaGateway): Promis
     const res = await chamarGateway(
       opcoes.gerar,
       {
-        model: "openai/gpt-6-astra",
+        model: opcoes.modelo?.trim() || MODELO_PADRAO,
         instructions: opcoes.instructions,
         input: messages,
         max_output_tokens: MAX_TOKENS_RESPOSTA,
